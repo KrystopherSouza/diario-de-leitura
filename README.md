@@ -12,6 +12,10 @@ Aplicativo web **mobile-first** e instalável (**Progressive Web App**) desenvol
 - **Registro Diário:** Lançamento rápido de páginas lidas por data e livro, mantendo um histórico cronológico editável.
 - **Dashboard e Gráfico Mensal:** Visualização comparativa dos dias com maior e menor volume de leitura no mês, total de páginas lidas e média diária.
 - **Funcionamento Offline (PWA):** Armazenamento local via `LocalStorage` e suporte a instalação na tela inicial do iPhone (Safari) como um aplicativo nativo.
+- **Autenticação de Usuários:** Tela de login e cadastro com validação de campos obrigatórios e formatação de e-mail/senha.
+- **Controle de Sessão:** Persistência de login (ex.: via LocalStorage / Session / Token JWT) e opção de logout seguro.
+- **Proteção de Rotas:** Restrição de acesso às telas internas do aplicativo apenas para usuários autenticados.
+- **Feedback Visual:** Mensagens de erro claras para credenciais inválidas ou falhas no preenchimento.
 
 ---
 
