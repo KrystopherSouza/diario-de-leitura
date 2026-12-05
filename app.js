@@ -71,7 +71,7 @@ const StorageService = (() => {
     version: 1,
     settings: {
       monthlyGoal: 300,
-      theme: 'auto' // 'auto' | 'light' | 'dark'
+      theme: 'acid' // 'acid' | 'light' | 'sepia'
     },
     books: [],
     sessions: []
@@ -83,11 +83,12 @@ const StorageService = (() => {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return structuredClone(DEFAULT_DATA);
       const parsed = JSON.parse(raw);
+      const savedTheme = parsed.settings?.theme;
       return {
         version: 1,
         settings: {
           monthlyGoal: Number(parsed.settings?.monthlyGoal) > 0 ? Number(parsed.settings.monthlyGoal) : 300,
-          theme: ['auto', 'light', 'dark'].includes(parsed.settings?.theme) ? parsed.settings.theme : 'auto'
+          theme: ['acid', 'light', 'sepia'].includes(savedTheme) ? savedTheme : 'acid'
         },
         books: Array.isArray(parsed.books) ? parsed.books : [],
         sessions: Array.isArray(parsed.sessions) ? parsed.sessions : []
@@ -341,6 +342,47 @@ const Analytics = {
       cursor.setDate(cursor.getDate() - 1);
     }
     return streak;
+  },
+
+  /**
+   * Retorna os 7 dias da semana atual (Seg a Dom) indicando quais tiveram leitura.
+   */
+  computeCurrentWeek(sessions) {
+    const activeDates = new Set(
+      sessions.filter((s) => Number(s.pages) > 0 && s.date).map((s) => s.date)
+    );
+    const today = new Date();
+    const todayISO = DateUtils.todayISO();
+    const dayOfWeek = today.getDay(); // 0=Dom, 1=Seg..6=Sab
+    const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+
+    const monday = new Date(today);
+    monday.setDate(today.getDate() + diffToMonday);
+
+    const labels = ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'];
+    return labels.map((label, idx) => {
+      const d = new Date(monday);
+      d.setDate(monday.getDate() + idx);
+      const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      return {
+        label,
+        iso,
+        hasReading: activeDates.has(iso),
+        isToday: iso === todayISO
+      };
+    });
+  },
+
+  /** Calcula a média global por dia ativo para estimar previsão de término dos livros */
+  computePacePerActiveDay(sessions) {
+    const byDate = new Map();
+    for (const s of sessions) {
+      if (!s.date || Number(s.pages) <= 0) continue;
+      byDate.set(s.date, (byDate.get(s.date) || 0) + Number(s.pages));
+    }
+    if (byDate.size === 0) return 0;
+    const total = Array.from(byDate.values()).reduce((a, b) => a + b, 0);
+    return total / byDate.size;
   }
 };
 
@@ -483,7 +525,7 @@ const UIController = (() => {
   };
 
   const VIEW_TITLES = {
-    dashboard: 'Resumo',
+    dashboard: 'Meu Diário',
     books: 'Meus Livros',
     history: 'Histórico'
   };
@@ -508,7 +550,9 @@ const UIController = (() => {
     el.btnQuickLog = document.getElementById('btn-quick-log');
 
     el.tabViews = document.querySelectorAll('.tab-view');
-    el.tabItems = document.querySelectorAll('.tab-item');
+    el.tabItems = document.querySelectorAll('.dock-item[data-tab]');
+    el.topPillBtns = document.querySelectorAll('.top-pill-btn[data-top-tab]');
+    el.btnDockAddBook = document.getElementById('btn-dock-add-book');
 
     // Dashboard (Meta + Streak + Stats)
     el.goalRingCircle = document.getElementById('goal-ring-circle');
@@ -516,6 +560,7 @@ const UIController = (() => {
     el.goalNumbers = document.getElementById('goal-numbers');
     el.btnEditGoal = document.getElementById('btn-edit-goal');
     el.streakText = document.getElementById('streak-text');
+    el.weekStrip = document.getElementById('week-strip');
 
     el.btnPrevMonth = document.getElementById('btn-prev-month');
     el.btnNextMonth = document.getElementById('btn-next-month');
@@ -538,6 +583,10 @@ const UIController = (() => {
 
     // Livros
     el.segmentBtns = document.querySelectorAll('.segment-btn');
+    el.countAll = document.getElementById('count-all');
+    el.countReading = document.getElementById('count-reading');
+    el.countWant = document.getElementById('count-want');
+    el.countCompleted = document.getElementById('count-completed');
     el.btnAddBook = document.getElementById('btn-add-book');
     el.booksList = document.getElementById('books-list');
 
@@ -554,6 +603,7 @@ const UIController = (() => {
     el.sessionBook = document.getElementById('session-book');
     el.sessionDate = document.getElementById('session-date');
     el.sessionPages = document.getElementById('session-pages');
+    el.quickPageChips = document.querySelectorAll('.quick-chip');
 
     // Modal Livro
     el.modalBook = document.getElementById('modal-book');
@@ -567,25 +617,47 @@ const UIController = (() => {
     el.bookColor = document.getElementById('book-color');
     el.colorSwatches = document.querySelectorAll('#book-color-picker .color-swatch');
 
+    el.celebrationLayer = document.getElementById('celebration-layer');
     el.toast = document.getElementById('toast');
   }
 
-  /** Aplica o tema escolhido ('auto' | 'light' | 'dark') ao documento */
+  /** Aplica o tema escolhido ('acid' | 'light' | 'sepia') ao documento */
   function applyTheme(theme) {
     const root = document.documentElement;
-    if (theme === 'auto') {
-      root.removeAttribute('data-theme');
-      el.themeToggleIcon.textContent = '◐';
-      el.btnThemeToggle.title = 'Tema: Automático';
-    } else if (theme === 'light') {
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (theme === 'light') {
       root.setAttribute('data-theme', 'light');
       el.themeToggleIcon.textContent = '☀';
       el.btnThemeToggle.title = 'Tema: Claro';
+      if (metaTheme) metaTheme.setAttribute('content', '#F4F5F7');
+    } else if (theme === 'sepia') {
+      root.setAttribute('data-theme', 'sepia');
+      el.themeToggleIcon.textContent = '📖';
+      el.btnThemeToggle.title = 'Tema: Sépia';
+      if (metaTheme) metaTheme.setAttribute('content', '#F5EFE6');
     } else {
-      root.setAttribute('data-theme', 'dark');
+      root.removeAttribute('data-theme');
       el.themeToggleIcon.textContent = '☾';
-      el.btnThemeToggle.title = 'Tema: Escuro';
+      el.btnThemeToggle.title = 'Tema: Acid Dark';
+      if (metaTheme) metaTheme.setAttribute('content', '#141518');
     }
+  }
+
+  /** Dispara efeito comemorativo leve com confete */
+  function triggerCelebration() {
+    const colors = ['#E7FC52', '#FFFFFF', '#4ADE80', '#FB923C'];
+    el.celebrationLayer.innerHTML = '';
+    for (let i = 0; i < 28; i++) {
+      const piece = document.createElement('span');
+      piece.className = 'confetti-piece';
+      piece.style.left = `${Math.random() * 100}%`;
+      piece.style.backgroundColor = colors[i % colors.length];
+      piece.style.animationDelay = `${(Math.random() * 0.35).toFixed(2)}s`;
+      el.celebrationLayer.appendChild(piece);
+    }
+    setTimeout(() => {
+      el.celebrationLayer.innerHTML = '';
+    }, 2200);
   }
 
   function selectBookColor(color) {
@@ -616,13 +688,18 @@ const UIController = (() => {
 
   function switchTab(tabName) {
     uiState.activeTab = tabName;
-    el.headerViewTitle.textContent = VIEW_TITLES[tabName] || 'Resumo';
+    el.headerViewTitle.textContent = VIEW_TITLES[tabName] || 'Meu Diário';
 
     el.tabViews.forEach((view) => {
       view.classList.toggle('is-active', view.id === `view-${tabName}`);
     });
     el.tabItems.forEach((btn) => {
       btn.classList.toggle('is-active', btn.dataset.tab === tabName);
+    });
+    el.topPillBtns.forEach((btn) => {
+      const active = btn.dataset.topTab === tabName;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-selected', String(active));
     });
   }
 
@@ -655,7 +732,7 @@ const UIController = (() => {
   }
 
   /** Abre modal para registrar ou editar sessão de leitura */
-  function openSessionModal(session = null) {
+  function openSessionModal(session = null, preselectedBookId = null) {
     const data = StorageService.load();
     if (data.books.length === 0) {
       showToast('Cadastre um livro primeiro para registrar sua leitura.');
@@ -683,6 +760,9 @@ const UIController = (() => {
     } else {
       el.modalSessionTitle.textContent = 'Registrar Leitura';
       el.sessionId.value = '';
+      if (preselectedBookId) {
+        el.sessionBook.value = preselectedBookId;
+      }
       el.sessionDate.value = DateUtils.todayISO();
       el.sessionPages.value = '';
     }
@@ -720,6 +800,15 @@ const UIController = (() => {
         : streak === 1
           ? '1 dia seguido'
           : `${streak} dias seguidos`;
+
+    // Renderiza Faixa "Sua Semana" (Seg a Dom)
+    const weekDays = Analytics.computeCurrentWeek(data.sessions);
+    el.weekStrip.innerHTML = weekDays
+      .map(
+        (d) =>
+          `<span class="week-day-dot ${d.hasReading ? 'is-active' : ''} ${d.isToday ? 'is-today' : ''}" title="${DateUtils.formatDateBR(d.iso)}">${d.label}</span>`
+      )
+      .join('');
 
     // Atualiza cards de resumo
     el.statTotalPages.textContent = stats.totalPages.toLocaleString('pt-BR');
@@ -770,13 +859,26 @@ const UIController = (() => {
     }
   }
 
-  /** Monta o HTML de um card de livro com mini-capa colorida e barra de progresso */
+  /** Monta o HTML de um card de livro com mini-capa colorida, previsão e barra de progresso */
   function buildBookProgressHTML(data, book, includeActions = true) {
     const pagesRead = StorageService.getBookPagesRead(data, book.id);
     const percent = book.totalPages > 0 ? Math.min(100, Math.round((pagesRead / book.totalPages) * 100)) : 0;
     const isDone = book.status === 'completed' || percent >= 100;
     const coverColor = book.color || 'indigo';
     const initial = (book.title || '?').trim().charAt(0).toUpperCase();
+
+    // Previsão de término baseada no ritmo médio por dia ativo
+    const remaining = Math.max(0, book.totalPages - pagesRead);
+    const pace = Analytics.computePacePerActiveDay(data.sessions);
+    let forecastHTML = '';
+    if (!isDone && remaining > 0) {
+      if (pace > 0) {
+        const estDays = Math.max(1, Math.ceil(remaining / pace));
+        forecastHTML = `<p class="book-forecast">Faltam ${remaining} págs · ~${estDays} dia${estDays > 1 ? 's' : ''} no seu ritmo</p>`;
+      } else {
+        forecastHTML = `<p class="book-forecast">Faltam ${remaining} págs</p>`;
+      }
+    }
 
     return `
       <article class="${includeActions ? 'card ' : ''}book-card" data-book-id="${book.id}">
@@ -786,6 +888,7 @@ const UIController = (() => {
             <div>
               <h3 class="book-title">${escapeHTML(book.title)}</h3>
               <p class="book-author">${escapeHTML(book.author)}</p>
+              ${forecastHTML}
             </div>
           </div>
           <span class="status-pill status-pill--${book.status}">${STATUS_LABELS[book.status]}</span>
@@ -804,16 +907,25 @@ const UIController = (() => {
         ${
           includeActions
             ? `<div class="card-actions">
+                <button type="button" class="text-action-btn" data-action="quick-log" data-id="${book.id}">+ Registrar</button>
                 <button type="button" class="text-action-btn" data-action="edit-book" data-id="${book.id}">Editar</button>
                 <button type="button" class="text-action-btn text-action-btn--danger" data-action="delete-book" data-id="${book.id}">Excluir</button>
               </div>`
-            : ''
+            : `<div class="card-actions">
+                <button type="button" class="text-action-btn" data-action="quick-log" data-id="${book.id}">+ Registrar leitura</button>
+              </div>`
         }
       </article>
     `;
   }
 
   function renderBooks(data) {
+    // Atualiza contagens dos chips estilo EduWave
+    el.countAll.textContent = data.books.length;
+    el.countReading.textContent = data.books.filter((b) => b.status === 'reading').length;
+    el.countWant.textContent = data.books.filter((b) => b.status === 'want_to_read').length;
+    el.countCompleted.textContent = data.books.filter((b) => b.status === 'completed').length;
+
     const filtered =
       uiState.bookFilter === 'all'
         ? data.books
@@ -861,25 +973,49 @@ const UIController = (() => {
       return (b.createdAt || '').localeCompare(a.createdAt || '');
     });
 
-    el.sessionsList.innerHTML = sorted
-      .map((session) => {
-        const book = booksMap.get(session.bookId);
-        const bookTitle = book ? book.title : 'Livro removido';
-        return `
-          <div class="session-row">
-            <div class="session-info">
-              <p class="session-book">${escapeHTML(bookTitle)}</p>
-              <p class="session-meta">${DateUtils.formatDateBR(session.date)}</p>
+    const todayISO = DateUtils.todayISO();
+    const yesterdayDate = new Date();
+    yesterdayDate.setDate(yesterdayDate.getDate() - 1);
+    const yesterdayISO = `${yesterdayDate.getFullYear()}-${String(yesterdayDate.getMonth() + 1).padStart(2, '0')}-${String(yesterdayDate.getDate()).padStart(2, '0')}`;
+
+    const groups = { Hoje: [], Ontem: [], Anteriores: [] };
+    for (const s of sorted) {
+      if (s.date === todayISO) groups.Hoje.push(s);
+      else if (s.date === yesterdayISO) groups.Ontem.push(s);
+      else groups.Anteriores.push(s);
+    }
+
+    let html = '';
+    for (const [groupName, items] of Object.entries(groups)) {
+      if (items.length === 0) continue;
+      html += `<h3 class="history-group-title">${groupName}</h3>`;
+      html += items
+        .map((session) => {
+          const book = booksMap.get(session.bookId);
+          const bookTitle = book ? book.title : 'Livro removido';
+          const coverColor = book?.color || 'graphite';
+          const initial = bookTitle.trim().charAt(0).toUpperCase();
+          return `
+            <div class="session-row">
+              <div class="session-left">
+                <div class="book-cover-mini book-cover-mini--sm book-cover--${coverColor}" aria-hidden="true">${escapeHTML(initial)}</div>
+                <div class="session-info">
+                  <p class="session-book">${escapeHTML(bookTitle)}</p>
+                  <p class="session-meta">${DateUtils.formatDateBR(session.date)}</p>
+                </div>
+              </div>
+              <div class="session-right">
+                <span class="session-pages-badge">+${session.pages} págs</span>
+                <button type="button" class="text-action-btn" data-action="edit-session" data-id="${session.id}">Editar</button>
+                <button type="button" class="text-action-btn text-action-btn--danger" data-action="delete-session" data-id="${session.id}">Excluir</button>
+              </div>
             </div>
-            <div class="session-right">
-              <span class="session-pages-badge">+${session.pages} págs</span>
-              <button type="button" class="text-action-btn" data-action="edit-session" data-id="${session.id}">Editar</button>
-              <button type="button" class="text-action-btn text-action-btn--danger" data-action="delete-session" data-id="${session.id}">Excluir</button>
-            </div>
-          </div>
-        `;
-      })
-      .join('');
+          `;
+        })
+        .join('');
+    }
+
+    el.sessionsList.innerHTML = html;
   }
 
   /** Muda o mês selecionado (+1 ou -1) */
@@ -901,10 +1037,14 @@ const UIController = (() => {
 
   /** Vincula todos os event listeners da aplicação */
   function bindEvents() {
-    // Navegação por abas
+    // Navegação por abas (Dock inferior + Pílulas superiores)
     el.tabItems.forEach((btn) => {
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
+    el.topPillBtns.forEach((btn) => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.topTab));
+    });
+    el.btnDockAddBook?.addEventListener('click', () => openBookModal());
 
     el.btnGoBooks.addEventListener('click', () => switchTab('books'));
 
@@ -912,15 +1052,28 @@ const UIController = (() => {
     el.btnQuickLog.addEventListener('click', () => openSessionModal());
     el.btnAddBook.addEventListener('click', () => openBookModal());
 
-    // Alternar Tema (Auto -> Claro -> Escuro)
+    // Alternar Tema (Acid Dark -> Claro -> Sépia)
     el.btnThemeToggle.addEventListener('click', () => {
-      const order = ['auto', 'light', 'dark'];
+      const order = ['acid', 'light', 'sepia'];
       const current = StorageService.load().settings.theme;
       const next = order[(order.indexOf(current) + 1) % order.length];
       StorageService.updateSettings({ theme: next });
       applyTheme(next);
-      const labels = { auto: 'Tema: Automático', light: 'Tema: Claro', dark: 'Tema: Escuro' };
+      const labels = {
+        acid: 'Tema: Acid Dark',
+        light: 'Tema: Claro',
+        sepia: 'Tema: Sépia'
+      };
       showToast(labels[next]);
+    });
+
+    // Chips de atalho rápido para somar páginas no modal de leitura
+    el.quickPageChips.forEach((chip) => {
+      chip.addEventListener('click', () => {
+        const add = Number(chip.dataset.addPages || 0);
+        const current = Number(el.sessionPages.value || 0);
+        el.sessionPages.value = String(current + add);
+      });
     });
 
     // Editar Meta Mensal
@@ -968,14 +1121,22 @@ const UIController = (() => {
       });
     });
 
-    // Delegação de eventos na lista de livros (Editar / Excluir)
+    // Delegação de eventos nos cards de "Lendo Agora" do Dashboard
+    el.dashboardReadingList.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-action="quick-log"]');
+      if (btn) openSessionModal(null, btn.dataset.id);
+    });
+
+    // Delegação de eventos na lista de livros (Registrar / Editar / Excluir)
     el.booksList.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-action]');
       if (!btn) return;
       const { action, id } = btn.dataset;
       const data = StorageService.load();
 
-      if (action === 'edit-book') {
+      if (action === 'quick-log') {
+        openSessionModal(null, id);
+      } else if (action === 'edit-book') {
         const book = data.books.find((b) => b.id === id);
         if (book) openBookModal(book);
       } else if (action === 'delete-book') {
@@ -1054,16 +1215,24 @@ const UIController = (() => {
         return;
       }
 
+      const prevData = StorageService.load();
+      const [sYear, sMonth, sDay] = el.sessionDate.value.split('-').map(Number);
+      const prevStats = Analytics.computeMonthlyStats(prevData.sessions, sYear, sMonth);
+      const monthlyGoal = prevData.settings?.monthlyGoal || 300;
+      const wasGoalMet = prevStats.totalPages >= monthlyGoal;
+
       const isEdit = Boolean(el.sessionId.value);
-      const { autoCompletedBookTitle } = StorageService.upsertSession({
+      const { data: newData, autoCompletedBookTitle } = StorageService.upsertSession({
         id: el.sessionId.value || null,
         bookId: el.sessionBook.value,
         date: el.sessionDate.value,
         pages
       });
 
+      const newStats = Analytics.computeMonthlyStats(newData.sessions, sYear, sMonth);
+      const isGoalNowMet = newStats.totalPages >= monthlyGoal;
+
       // Atualiza o gráfico para o mês da sessão registrada, se necessário
-      const [sYear, sMonth, sDay] = el.sessionDate.value.split('-').map(Number);
       uiState.selectedYear = sYear;
       uiState.selectedMonth = sMonth;
       uiState.selectedChartDay = sDay;
@@ -1072,7 +1241,11 @@ const UIController = (() => {
       renderAll();
 
       if (autoCompletedBookTitle) {
+        triggerCelebration();
         showToast(`Parabéns! "${autoCompletedBookTitle}" foi concluído!`);
+      } else if (!wasGoalMet && isGoalNowMet) {
+        triggerCelebration();
+        showToast('Meta mensal atingida! Parabéns!');
       } else {
         showToast(isEdit ? 'Leitura atualizada!' : 'Leitura registrada!');
       }
