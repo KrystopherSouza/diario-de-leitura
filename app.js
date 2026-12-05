@@ -65,8 +65,14 @@ const DateUtils = {
 const StorageService = (() => {
   const STORAGE_KEY = 'reading_journal_v1';
 
+  const BOOK_COLORS = ['indigo', 'emerald', 'amber', 'rose', 'teal', 'graphite'];
+
   const DEFAULT_DATA = {
     version: 1,
+    settings: {
+      monthlyGoal: 300,
+      theme: 'auto' // 'auto' | 'light' | 'dark'
+    },
     books: [],
     sessions: []
   };
@@ -79,6 +85,10 @@ const StorageService = (() => {
       const parsed = JSON.parse(raw);
       return {
         version: 1,
+        settings: {
+          monthlyGoal: Number(parsed.settings?.monthlyGoal) > 0 ? Number(parsed.settings.monthlyGoal) : 300,
+          theme: ['auto', 'light', 'dark'].includes(parsed.settings?.theme) ? parsed.settings.theme : 'auto'
+        },
         books: Array.isArray(parsed.books) ? parsed.books : [],
         sessions: Array.isArray(parsed.sessions) ? parsed.sessions : []
       };
@@ -86,6 +96,14 @@ const StorageService = (() => {
       console.error('Erro ao ler localStorage:', err);
       return structuredClone(DEFAULT_DATA);
     }
+  }
+
+  /** Atualiza preferências do usuário (meta mensal, tema) */
+  function updateSettings(partial) {
+    const data = load();
+    data.settings = { ...data.settings, ...partial };
+    save(data);
+    return data;
   }
 
   /** Salva o estado completo no localStorage */
@@ -108,6 +126,10 @@ const StorageService = (() => {
   /** Cria ou atualiza um livro */
   function upsertBook(bookInput) {
     const data = load();
+    const chosenColor = BOOK_COLORS.includes(bookInput.color)
+      ? bookInput.color
+      : BOOK_COLORS[data.books.length % BOOK_COLORS.length];
+
     if (bookInput.id) {
       const index = data.books.findIndex((b) => b.id === bookInput.id);
       if (index !== -1) {
@@ -116,7 +138,8 @@ const StorageService = (() => {
           title: bookInput.title.trim(),
           author: bookInput.author.trim(),
           totalPages: Number(bookInput.totalPages),
-          status: bookInput.status
+          status: bookInput.status,
+          color: chosenColor
         };
       }
     } else {
@@ -126,6 +149,7 @@ const StorageService = (() => {
         author: bookInput.author.trim(),
         totalPages: Number(bookInput.totalPages),
         status: bookInput.status,
+        color: chosenColor,
         createdAt: new Date().toISOString()
       });
     }
@@ -213,6 +237,7 @@ const StorageService = (() => {
 
   return {
     load,
+    updateSettings,
     getBookPagesRead,
     upsertBook,
     deleteBook,
@@ -282,6 +307,40 @@ const Analytics = {
       minReadPages,
       recordDays
     };
+  },
+
+  /**
+   * Calcula a sequência atual de dias seguidos com leitura (> 0 páginas),
+   * considerando hoje ou ontem como ponto de partida ativo.
+   */
+  computeStreak(sessions) {
+    const activeDates = new Set(
+      sessions.filter((s) => Number(s.pages) > 0 && s.date).map((s) => s.date)
+    );
+    if (activeDates.size === 0) return 0;
+
+    const cursor = new Date();
+    const toLocalISO = (d) => {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    };
+
+    // Se ainda não leu hoje, verifica se leu ontem para manter a sequência viva
+    if (!activeDates.has(toLocalISO(cursor))) {
+      cursor.setDate(cursor.getDate() - 1);
+      if (!activeDates.has(toLocalISO(cursor))) {
+        return 0;
+      }
+    }
+
+    let streak = 0;
+    while (activeDates.has(toLocalISO(cursor))) {
+      streak += 1;
+      cursor.setDate(cursor.getDate() - 1);
+    }
+    return streak;
   }
 };
 
@@ -319,6 +378,7 @@ const ChartRenderer = {
     `;
 
     // Constrói cada barra do dia 1 até 28/29/30/31
+    const todayISO = DateUtils.todayISO();
     for (let i = 0; i < count; i++) {
       const item = dailyTotals[i];
       const xCenter = padLeft + i * stepX + stepX / 2;
@@ -342,21 +402,28 @@ const ChartRenderer = {
       const isSelected = selectedDay === item.day;
       const selectedClass = isSelected ? 'chart-bar--selected' : '';
       const isRecord = item.pages > 0 && item.pages === maxPages;
+      const isToday = item.isoDate === todayISO;
 
-      // Exibe todos os números de dias (1..31) ou compacta se necessário — aqui cabem todos com 10px
-      const labelClass = isRecord ? 'chart-day-label chart-day-label--record' : 'chart-day-label';
+      const labelClasses = [
+        'chart-day-label',
+        isRecord ? 'chart-day-label--record' : '',
+        isToday ? 'chart-day-label--today' : ''
+      ]
+        .filter(Boolean)
+        .join(' ');
 
       svgContent += `
         <g class="chart-bar-group" data-day="${item.day}" tabindex="0" role="button"
-           aria-label="Dia ${item.day}: ${item.pages} páginas lidas">
+           aria-label="Dia ${item.day}: ${item.pages} páginas lidas${isToday ? ' (Hoje)' : ''}">
           <!-- Área invisível maior para facilitar o toque no iPhone -->
           <rect x="${xCenter - stepX / 2}" y="${padTop}" width="${stepX}" height="${plotHeight + padBottom}" fill="transparent" />
-          ${isRecord ? `<circle cx="${xCenter}" cy="${Math.max(8, barY - 7)}" r="3" fill="var(--amber)" />` : ''}
+          ${isRecord ? `<text class="chart-bar-value" x="${xCenter.toFixed(1)}" y="${Math.max(11, barY - 5).toFixed(1)}">${item.pages}</text>` : ''}
           <rect class="chart-bar ${barClass} ${selectedClass}"
                 x="${barX.toFixed(1)}" y="${barY.toFixed(1)}"
                 width="${barWidth.toFixed(1)}" height="${barHeight.toFixed(1)}"
                 rx="3.5" ry="3.5" />
-          <text class="${labelClass}" x="${xCenter.toFixed(1)}" y="${svgHeight - 8}">${item.day}</text>
+          ${isToday ? `<circle cx="${xCenter.toFixed(1)}" cy="${svgHeight - 3}" r="2.2" fill="var(--green)" />` : ''}
+          <text class="${labelClasses}" x="${xCenter.toFixed(1)}" y="${svgHeight - 8}">${item.day}</text>
         </g>
       `;
     }
@@ -436,12 +503,20 @@ const UIController = (() => {
   function cacheElements() {
     el.headerDateLabel = document.getElementById('header-date-label');
     el.headerViewTitle = document.getElementById('header-view-title');
+    el.btnThemeToggle = document.getElementById('btn-theme-toggle');
+    el.themeToggleIcon = document.getElementById('theme-toggle-icon');
     el.btnQuickLog = document.getElementById('btn-quick-log');
 
     el.tabViews = document.querySelectorAll('.tab-view');
     el.tabItems = document.querySelectorAll('.tab-item');
 
-    // Dashboard
+    // Dashboard (Meta + Streak + Stats)
+    el.goalRingCircle = document.getElementById('goal-ring-circle');
+    el.goalRingPercent = document.getElementById('goal-ring-percent');
+    el.goalNumbers = document.getElementById('goal-numbers');
+    el.btnEditGoal = document.getElementById('btn-edit-goal');
+    el.streakText = document.getElementById('streak-text');
+
     el.btnPrevMonth = document.getElementById('btn-prev-month');
     el.btnNextMonth = document.getElementById('btn-next-month');
     el.currentMonthLabel = document.getElementById('current-month-label');
@@ -489,8 +564,35 @@ const UIController = (() => {
     el.bookAuthor = document.getElementById('book-author');
     el.bookPages = document.getElementById('book-pages');
     el.bookStatus = document.getElementById('book-status');
+    el.bookColor = document.getElementById('book-color');
+    el.colorSwatches = document.querySelectorAll('#book-color-picker .color-swatch');
 
     el.toast = document.getElementById('toast');
+  }
+
+  /** Aplica o tema escolhido ('auto' | 'light' | 'dark') ao documento */
+  function applyTheme(theme) {
+    const root = document.documentElement;
+    if (theme === 'auto') {
+      root.removeAttribute('data-theme');
+      el.themeToggleIcon.textContent = '◐';
+      el.btnThemeToggle.title = 'Tema: Automático';
+    } else if (theme === 'light') {
+      root.setAttribute('data-theme', 'light');
+      el.themeToggleIcon.textContent = '☀';
+      el.btnThemeToggle.title = 'Tema: Claro';
+    } else {
+      root.setAttribute('data-theme', 'dark');
+      el.themeToggleIcon.textContent = '☾';
+      el.btnThemeToggle.title = 'Tema: Escuro';
+    }
+  }
+
+  function selectBookColor(color) {
+    el.bookColor.value = color;
+    el.colorSwatches.forEach((btn) => {
+      btn.classList.toggle('is-selected', btn.dataset.color === color);
+    });
   }
 
   let toastTimer = null;
@@ -541,11 +643,13 @@ const UIController = (() => {
       el.bookAuthor.value = book.author;
       el.bookPages.value = book.totalPages;
       el.bookStatus.value = book.status;
+      selectBookColor(book.color || 'indigo');
     } else {
       el.modalBookTitle.textContent = 'Novo Livro';
       el.formBook.reset();
       el.bookId.value = '';
       el.bookStatus.value = 'reading';
+      selectBookColor('indigo');
     }
     openModal(el.modalBook);
   }
@@ -601,6 +705,21 @@ const UIController = (() => {
     el.monthPickerInput.value = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}`;
 
     const stats = Analytics.computeMonthlyStats(data.sessions, selectedYear, selectedMonth);
+    const streak = Analytics.computeStreak(data.sessions);
+
+    // Atualiza Anel de Meta Mensal (Activity Ring) e Sequência (Streak)
+    const monthlyGoal = data.settings?.monthlyGoal || 300;
+    const goalPercent = Math.min(100, Math.round((stats.totalPages / monthlyGoal) * 100));
+    const circumference = 2 * Math.PI * 36; // r = 36 -> ~226.19
+    el.goalRingCircle.style.strokeDashoffset = (circumference * (1 - goalPercent / 100)).toFixed(2);
+    el.goalRingPercent.textContent = `${goalPercent}%`;
+    el.goalNumbers.textContent = `${stats.totalPages.toLocaleString('pt-BR')} / ${monthlyGoal.toLocaleString('pt-BR')} págs`;
+    el.streakText.textContent =
+      streak === 0
+        ? 'Comece sua sequência hoje'
+        : streak === 1
+          ? '1 dia seguido'
+          : `${streak} dias seguidos`;
 
     // Atualiza cards de resumo
     el.statTotalPages.textContent = stats.totalPages.toLocaleString('pt-BR');
@@ -651,18 +770,23 @@ const UIController = (() => {
     }
   }
 
-  /** Monta o HTML de um card de livro com barra de progresso automática */
+  /** Monta o HTML de um card de livro com mini-capa colorida e barra de progresso */
   function buildBookProgressHTML(data, book, includeActions = true) {
     const pagesRead = StorageService.getBookPagesRead(data, book.id);
     const percent = book.totalPages > 0 ? Math.min(100, Math.round((pagesRead / book.totalPages) * 100)) : 0;
     const isDone = book.status === 'completed' || percent >= 100;
+    const coverColor = book.color || 'indigo';
+    const initial = (book.title || '?').trim().charAt(0).toUpperCase();
 
     return `
       <article class="${includeActions ? 'card ' : ''}book-card" data-book-id="${book.id}">
         <div class="book-top">
-          <div>
-            <h3 class="book-title">${escapeHTML(book.title)}</h3>
-            <p class="book-author">${escapeHTML(book.author)}</p>
+          <div class="book-main-row">
+            <div class="book-cover-mini book-cover--${coverColor}" aria-hidden="true">${escapeHTML(initial)}</div>
+            <div>
+              <h3 class="book-title">${escapeHTML(book.title)}</h3>
+              <p class="book-author">${escapeHTML(book.author)}</p>
+            </div>
           </div>
           <span class="status-pill status-pill--${book.status}">${STATUS_LABELS[book.status]}</span>
         </div>
@@ -697,10 +821,16 @@ const UIController = (() => {
 
     if (filtered.length === 0) {
       el.booksList.innerHTML = `
-        <div class="card empty-state">
-          Nenhum livro encontrado nesta categoria. Toque em <strong>+ Livro</strong> para cadastrar.
+        <div class="card empty-state-box">
+          <div class="empty-state-icon" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+          </div>
+          <h3 class="empty-state-title">Nenhum livro por aqui</h3>
+          <p class="empty-state-desc">Cadastre os livros que você está lendo ou quer ler para acompanhar seu progresso.</p>
+          <button type="button" class="btn-secondary-pill" id="btn-empty-add-book">+ Cadastrar Livro</button>
         </div>
       `;
+      document.getElementById('btn-empty-add-book')?.addEventListener('click', () => openBookModal());
       return;
     }
 
@@ -711,8 +841,15 @@ const UIController = (() => {
 
   function renderHistory(data) {
     if (data.sessions.length === 0) {
-      el.sessionsList.innerHTML =
-        '<p class="empty-state">Nenhuma sessão de leitura registrada ainda.</p>';
+      el.sessionsList.innerHTML = `
+        <div class="empty-state-box">
+          <div class="empty-state-icon" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
+          </div>
+          <h3 class="empty-state-title">Nenhuma leitura registrada</h3>
+          <p class="empty-state-desc">Registre suas páginas lidas hoje para começar a preencher seu diário e gráfico mensal.</p>
+        </div>
+      `;
       return;
     }
 
@@ -774,6 +911,37 @@ const UIController = (() => {
     // Botões principais de ação
     el.btnQuickLog.addEventListener('click', () => openSessionModal());
     el.btnAddBook.addEventListener('click', () => openBookModal());
+
+    // Alternar Tema (Auto -> Claro -> Escuro)
+    el.btnThemeToggle.addEventListener('click', () => {
+      const order = ['auto', 'light', 'dark'];
+      const current = StorageService.load().settings.theme;
+      const next = order[(order.indexOf(current) + 1) % order.length];
+      StorageService.updateSettings({ theme: next });
+      applyTheme(next);
+      const labels = { auto: 'Tema: Automático', light: 'Tema: Claro', dark: 'Tema: Escuro' };
+      showToast(labels[next]);
+    });
+
+    // Editar Meta Mensal
+    el.btnEditGoal.addEventListener('click', () => {
+      const currentGoal = StorageService.load().settings.monthlyGoal;
+      const input = prompt('Defina sua meta de páginas para o mês:', String(currentGoal));
+      if (input === null) return;
+      const parsed = Number(input);
+      if (!Number.isFinite(parsed) || parsed < 1) {
+        showToast('Informe um número válido maior que zero.');
+        return;
+      }
+      StorageService.updateSettings({ monthlyGoal: Math.round(parsed) });
+      renderDashboard(StorageService.load());
+      showToast('Meta mensal atualizada!');
+    });
+
+    // Seletor de cor da capa do livro
+    el.colorSwatches.forEach((btn) => {
+      btn.addEventListener('click', () => selectBookColor(btn.dataset.color));
+    });
 
     // Seletor de mês/ano
     el.btnPrevMonth.addEventListener('click', () => changeMonth(-1));
@@ -868,7 +1036,8 @@ const UIController = (() => {
         title: el.bookTitle.value,
         author: el.bookAuthor.value,
         totalPages,
-        status: el.bookStatus.value
+        status: el.bookStatus.value,
+        color: el.bookColor.value
       });
 
       closeModal(el.modalBook);
@@ -955,6 +1124,7 @@ const UIController = (() => {
 
   function init() {
     cacheElements();
+    applyTheme(StorageService.load().settings.theme);
     el.headerDateLabel.textContent = DateUtils.formatTodayHeader();
     bindEvents();
     renderAll();

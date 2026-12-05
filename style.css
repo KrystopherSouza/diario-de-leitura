@@ -39,9 +39,9 @@
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-/* Suporte automático ao Modo Escuro do iOS */
+/* Suporte automático ao Modo Escuro do iOS + Override Manual */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg-grouped: #000000;
     --bg-card: #1C1C1E;
     --bg-elevated: #2C2C2E;
@@ -62,6 +62,28 @@
     --bar-zero: #3A3A3C;
     --shadow-card: 0 2px 12px rgba(0, 0, 0, 0.35);
   }
+}
+
+:root[data-theme="dark"] {
+  --bg-grouped: #000000;
+  --bg-card: #1C1C1E;
+  --bg-elevated: #2C2C2E;
+  --bg-input: #2C2C2E;
+  --bg-chrome: rgba(28, 28, 30, 0.86);
+
+  --text-primary: #FFFFFF;
+  --text-secondary: #AEAEB2;
+  --text-tertiary: #8E8E93;
+  --separator: rgba(84, 84, 88, 0.45);
+
+  --accent: #0A84FF;
+  --accent-soft: rgba(10, 132, 255, 0.18);
+  --green: #30D158;
+  --amber: #FF9F0A;
+  --red: #FF453A;
+  --bar-min: #64D2FF;
+  --bar-zero: #3A3A3C;
+  --shadow-card: 0 2px 12px rgba(0, 0, 0, 0.35);
 }
 
 /* Reset Base */
@@ -129,6 +151,31 @@ select {
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.15;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.theme-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--separator);
+  border-radius: 50%;
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-size: 1.05rem;
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+.theme-toggle-btn:active {
+  transform: scale(0.94);
 }
 
 /* ==========================================================================
@@ -340,6 +387,96 @@ select {
 }
 
 /* ==========================================================================
+   Card de Meta Mensal (Activity Ring) e Sequência (Streak)
+   ========================================================================== */
+.goal-streak-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+}
+
+.goal-ring-wrap {
+  position: relative;
+  width: 78px;
+  height: 78px;
+  flex-shrink: 0;
+}
+
+.activity-ring {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.ring-track {
+  fill: none;
+  stroke: var(--bg-input);
+  stroke-width: 9;
+}
+
+.ring-progress {
+  fill: none;
+  stroke: var(--green);
+  stroke-width: 9;
+  stroke-linecap: round;
+  stroke-dasharray: 226.19;
+  stroke-dashoffset: 226.19;
+  transition: stroke-dashoffset 0.45s ease;
+}
+
+.ring-percent {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.92rem;
+  font-weight: 800;
+}
+
+.goal-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.goal-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.goal-edit-btn {
+  padding: 2px 0;
+  min-height: 24px;
+  font-size: 0.8rem;
+}
+
+.goal-numbers {
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.streak-pill {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 5px;
+  margin-top: 2px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--amber-soft);
+  color: var(--amber);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+/* ==========================================================================
    Gráfico Mensal Interativo (SVG)
    ========================================================================== */
 .badge-pill {
@@ -427,6 +564,18 @@ select {
   font-weight: 800;
 }
 
+.chart-day-label--today {
+  fill: var(--green);
+  font-weight: 800;
+}
+
+.chart-bar-value {
+  font-size: 9.5px;
+  font-weight: 800;
+  fill: var(--amber);
+  text-anchor: middle;
+}
+
 .chart-grid-line {
   stroke: var(--separator);
   stroke-dasharray: 3 3;
@@ -461,6 +610,7 @@ select {
 .dot--normal { background: var(--accent); }
 .dot--min { background: var(--bar-min); }
 .dot--zero { background: var(--bar-zero); }
+.dot--today { background: var(--green); }
 
 /* ==========================================================================
    Livros e Barra de Progresso
@@ -519,6 +669,67 @@ select {
   justify-content: space-between;
   align-items: flex-start;
   gap: 10px;
+}
+
+.book-main-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.book-cover-mini {
+  width: 36px;
+  height: 50px;
+  border-radius: 6px;
+  flex-shrink: 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 0.85rem;
+  font-weight: 800;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.16);
+  overflow: hidden;
+}
+
+.book-cover-mini::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: rgba(255, 255, 255, 0.25);
+}
+
+.book-cover--indigo   { background: linear-gradient(135deg, #5856D6, #007AFF); }
+.book-cover--emerald  { background: linear-gradient(135deg, #34C759, #00C7BE); }
+.book-cover--amber    { background: linear-gradient(135deg, #FF9F0A, #FF6B00); }
+.book-cover--rose     { background: linear-gradient(135deg, #FF2D55, #AF52DE); }
+.book-cover--teal     { background: linear-gradient(135deg, #30B0C7, #32ADE6); }
+.book-cover--graphite { background: linear-gradient(135deg, #48484A, #1C1C1E); }
+
+.color-picker-row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.color-swatch {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 2.5px solid transparent;
+  background: var(--swatch);
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+
+.color-swatch.is-selected {
+  border-color: var(--text-primary);
+  transform: scale(1.1);
 }
 
 .book-title {
@@ -669,6 +880,41 @@ select {
   padding: 24px 12px;
   color: var(--text-secondary);
   font-size: 0.9rem;
+}
+
+.empty-state-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 28px 18px;
+}
+
+.empty-state-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.empty-state-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.empty-state-desc {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  max-width: 280px;
+  line-height: 1.4;
 }
 
 /* ==========================================================================

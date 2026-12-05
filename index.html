@@ -27,10 +27,15 @@
         <p class="header-subtitle" id="header-date-label">Hoje</p>
         <h1 class="header-title" id="header-view-title">Resumo</h1>
       </div>
-      <button type="button" class="btn-primary-pill" id="btn-quick-log" aria-label="Registrar leitura">
-        <span class="btn-icon" aria-hidden="true">+</span>
-        <span>Registrar Leitura</span>
-      </button>
+      <div class="header-actions">
+        <button type="button" class="theme-toggle-btn" id="btn-theme-toggle" aria-label="Alternar tema" title="Tema: Automático">
+          <span id="theme-toggle-icon" aria-hidden="true">◐</span>
+        </button>
+        <button type="button" class="btn-primary-pill" id="btn-quick-log" aria-label="Registrar leitura">
+          <span class="btn-icon" aria-hidden="true">+</span>
+          <span>Registrar</span>
+        </button>
+      </div>
     </div>
   </header>
 
@@ -51,6 +56,29 @@
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
         </button>
       </div>
+
+      <!-- Card de Meta Mensal (Activity Ring) + Sequência (Streak) -->
+      <section class="card goal-streak-card" aria-label="Meta mensal e sequência de leitura">
+        <div class="goal-ring-wrap">
+          <svg class="activity-ring" viewBox="0 0 88 88" aria-hidden="true">
+            <circle class="ring-track" cx="44" cy="44" r="36" />
+            <circle class="ring-progress" id="goal-ring-circle" cx="44" cy="44" r="36" />
+          </svg>
+          <span class="ring-percent" id="goal-ring-percent">0%</span>
+        </div>
+
+        <div class="goal-info">
+          <div class="goal-top-row">
+            <span class="stat-label">Meta do Mês</span>
+            <button type="button" class="link-btn goal-edit-btn" id="btn-edit-goal">Editar meta</button>
+          </div>
+          <strong class="goal-numbers" id="goal-numbers">0 / 300 págs</strong>
+          <div class="streak-pill" id="streak-pill">
+            <span aria-hidden="true">🔥</span>
+            <span id="streak-text">0 dias seguidos</span>
+          </div>
+        </div>
+      </section>
 
       <!-- Cards de Métricas do Mês -->
       <div class="stats-grid">
@@ -104,6 +132,7 @@
           <span class="legend-item"><i class="dot dot--normal"></i>Leitura</span>
           <span class="legend-item"><i class="dot dot--min"></i>Menor leitura</span>
           <span class="legend-item"><i class="dot dot--zero"></i>Sem leitura</span>
+          <span class="legend-item"><i class="dot dot--today"></i>Hoje</span>
         </div>
       </section>
 
@@ -250,6 +279,19 @@
               <option value="completed">Concluído</option>
             </select>
           </div>
+        </div>
+
+        <div class="form-group">
+          <label>Cor da Capa</label>
+          <div class="color-picker-row" id="book-color-picker" role="radiogroup" aria-label="Cor da capa do livro">
+            <button type="button" class="color-swatch is-selected" data-color="indigo" style="--swatch: linear-gradient(135deg, #5856D6, #007AFF);" aria-label="Azul Índigo"></button>
+            <button type="button" class="color-swatch" data-color="emerald" style="--swatch: linear-gradient(135deg, #34C759, #00C7BE);" aria-label="Verde Esmeralda"></button>
+            <button type="button" class="color-swatch" data-color="amber" style="--swatch: linear-gradient(135deg, #FF9F0A, #FF6B00);" aria-label="Âmbar"></button>
+            <button type="button" class="color-swatch" data-color="rose" style="--swatch: linear-gradient(135deg, #FF2D55, #AF52DE);" aria-label="Rosa Roxo"></button>
+            <button type="button" class="color-swatch" data-color="teal" style="--swatch: linear-gradient(135deg, #30B0C7, #32ADE6);" aria-label="Turquesa"></button>
+            <button type="button" class="color-swatch" data-color="graphite" style="--swatch: linear-gradient(135deg, #48484A, #1C1C1E);" aria-label="Grafite"></button>
+          </div>
+          <input type="hidden" id="book-color" value="indigo" />
         </div>
       </form>
     </div>
