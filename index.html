@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Meu Diário de Leitura</title>
+
+  <!-- Meta tags PWA padrão e cores dinâmicas para Claro/Escuro -->
+  <meta name="description" content="Acompanhe seus livros e sessões diárias de leitura 100% offline." />
+  <meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+  <link rel="manifest" href="./manifest.json" />
+
+  <!-- Meta tags específicas para iOS (Safari -> Adicionar à Tela de Início) -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Diário" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <!-- Cabeçalho fixo estilo iOS Navigation Bar -->
+  <header class="app-header">
+    <div class="header-inner">
+      <div>
+        <p class="header-subtitle" id="header-date-label">Hoje</p>
+        <h1 class="header-title" id="header-view-title">Resumo</h1>
+      </div>
+      <button type="button" class="btn-primary-pill" id="btn-quick-log" aria-label="Registrar leitura">
+        <span class="btn-icon" aria-hidden="true">+</span>
+        <span>Registrar Leitura</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Conteúdo Principal -->
+  <main class="app-main">
+    <!-- ==================== ABA 1: DASHBOARD ==================== -->
+    <section id="view-dashboard" class="tab-view is-active" aria-labelledby="header-view-title">
+      <!-- Seletor de Mês/Ano -->
+      <div class="month-selector card" role="region" aria-label="Seletor de mês e ano">
+        <button type="button" class="icon-btn" id="btn-prev-month" aria-label="Mês anterior">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <div class="month-label-wrap">
+          <span id="current-month-label" class="month-label">Dezembro/2026</span>
+          <input type="month" id="month-picker-input" class="month-native-input" aria-label="Escolher mês e ano" />
+        </div>
+        <button type="button" class="icon-btn" id="btn-next-month" aria-label="Próximo mês">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>
+      </div>
+
+      <!-- Cards de Métricas do Mês -->
+      <div class="stats-grid">
+        <article class="stat-card card">
+          <span class="stat-label">Total no Mês</span>
+          <strong class="stat-value" id="stat-total-pages">0</strong>
+          <span class="stat-unit">páginas lidas</span>
+        </article>
+
+        <article class="stat-card card">
+          <span class="stat-label">Média Diária</span>
+          <strong class="stat-value" id="stat-daily-avg">0</strong>
+          <span class="stat-unit" id="stat-avg-sub">págs/dia</span>
+        </article>
+
+        <article class="stat-card card stat-card--highlight">
+          <span class="stat-label">Recorde do Mês</span>
+          <strong class="stat-value" id="stat-record-pages">—</strong>
+          <span class="stat-unit" id="stat-record-day">sem registros</span>
+        </article>
+
+        <article class="stat-card card">
+          <span class="stat-label">Dias sem Ler</span>
+          <strong class="stat-value" id="stat-zero-days">0</strong>
+          <span class="stat-unit" id="stat-min-day-note">no mês</span>
+        </article>
+      </div>
+
+      <!-- Gráfico Mensal Interativo (SVG puro) -->
+      <section class="card chart-card" aria-label="Gráfico de leitura mensal">
+        <div class="card-header-row">
+          <div>
+            <h2 class="section-title">Leitura Diária</h2>
+            <p class="section-subtitle">Toque em uma barra para ver os detalhes do dia</p>
+          </div>
+          <span class="badge-pill" id="chart-active-days">0 dias ativos</span>
+        </div>
+
+        <!-- Tooltip dinâmico ao tocar/clicar em uma barra -->
+        <div id="chart-tooltip" class="chart-tooltip" aria-live="polite">
+          Selecione um dia no gráfico
+        </div>
+
+        <div class="chart-scroll-area" id="chart-container">
+          <!-- O SVG é renderizado dinamicamente pelo app.js -->
+        </div>
+
+        <!-- Legenda Visual -->
+        <div class="chart-legend">
+          <span class="legend-item"><i class="dot dot--record"></i>Recorde</span>
+          <span class="legend-item"><i class="dot dot--normal"></i>Leitura</span>
+          <span class="legend-item"><i class="dot dot--min"></i>Menor leitura</span>
+          <span class="legend-item"><i class="dot dot--zero"></i>Sem leitura</span>
+        </div>
+      </section>
+
+      <!-- Atalho para livros em andamento -->
+      <section class="card reading-now-card">
+        <div class="card-header-row">
+          <h2 class="section-title">Lendo Agora</h2>
+          <button type="button" class="link-btn" id="btn-go-books">Ver todos</button>
+        </div>
+        <div id="dashboard-reading-list" class="mini-book-list"></div>
+      </section>
+    </section>
+
+    <!-- ==================== ABA 2: LIVROS ==================== -->
+    <section id="view-books" class="tab-view" aria-label="Meus Livros">
+      <div class="toolbar-row">
+        <!-- Segmented Control estilo iOS -->
+        <div class="segmented-control" role="tablist" aria-label="Filtrar livros por status">
+          <button type="button" class="segment-btn is-active" data-filter="all" role="tab" aria-selected="true">Todos</button>
+          <button type="button" class="segment-btn" data-filter="reading" role="tab" aria-selected="false">Lendo</button>
+          <button type="button" class="segment-btn" data-filter="want_to_read" role="tab" aria-selected="false">Quero Ler</button>
+          <button type="button" class="segment-btn" data-filter="completed" role="tab" aria-selected="false">Concluídos</button>
+        </div>
+        <button type="button" class="btn-secondary-pill" id="btn-add-book">+ Livro</button>
+      </div>
+
+      <div id="books-list" class="books-list"></div>
+    </section>
+
+    <!-- ==================== ABA 3: HISTÓRICO & BACKUP ==================== -->
+    <section id="view-history" class="tab-view" aria-label="Histórico e Backup">
+      <section class="card">
+        <div class="card-header-row">
+          <div>
+            <h2 class="section-title">Sessões Recentes</h2>
+            <p class="section-subtitle">Histórico cronológico dos seus registros</p>
+          </div>
+        </div>
+        <div id="sessions-list" class="sessions-list"></div>
+      </section>
+
+      <!-- Backup JSON Offline -->
+      <section class="card backup-card">
+        <h2 class="section-title">Backup dos Dados</h2>
+        <p class="section-subtitle">
+          Seus livros e sessões ficam salvos localmente neste dispositivo. Exporte um arquivo JSON para guardar ou transferir para outro aparelho.
+        </p>
+        <div class="backup-actions">
+          <button type="button" class="btn-secondary" id="btn-export-json">Exportar JSON</button>
+          <label class="btn-secondary file-label" for="input-import-json">
+            Importar JSON
+            <input type="file" id="input-import-json" accept="application/json,.json" hidden />
+          </label>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <!-- Barra de Navegação Inferior (iOS Tab Bar) -->
+  <nav class="tab-bar" aria-label="Navegação principal">
+    <button type="button" class="tab-item is-active" data-tab="dashboard" aria-label="Resumo">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="12" width="4" height="9" rx="1"/><rect x="10" y="7" width="4" height="14" rx="1"/><rect x="17" y="3" width="4" height="18" rx="1"/></svg>
+      <span>Resumo</span>
+    </button>
+
+    <button type="button" class="tab-item" data-tab="books" aria-label="Livros">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+      <span>Livros</span>
+    </button>
+
+    <button type="button" class="tab-item" data-tab="history" aria-label="Histórico">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
+      <span>Histórico</span>
+    </button>
+  </nav>
+
+  <!-- ==================== MODAL: REGISTRAR / EDITAR LEITURA ==================== -->
+  <div id="modal-session" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-session-title" hidden>
+    <div class="modal-sheet">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-header">
+        <button type="button" class="link-btn" data-close-modal="modal-session">Cancelar</button>
+        <h2 id="modal-session-title" class="sheet-title">Registrar Leitura</h2>
+        <button type="submit" form="form-session" class="link-btn link-btn--strong">Salvar</button>
+      </div>
+
+      <form id="form-session" class="sheet-form">
+        <input type="hidden" id="session-id" />
+
+        <div class="form-group">
+          <label for="session-book">Livro</label>
+          <select id="session-book" required></select>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="session-date">Data</label>
+            <input type="date" id="session-date" required />
+          </div>
+
+          <div class="form-group">
+            <label for="session-pages">Páginas lidas</label>
+            <input type="number" id="session-pages" min="1" max="5000" inputmode="numeric" placeholder="Ex: 25" required />
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: CADASTRAR / EDITAR LIVRO ==================== -->
+  <div id="modal-book" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-book-title" hidden>
+    <div class="modal-sheet">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-header">
+        <button type="button" class="link-btn" data-close-modal="modal-book">Cancelar</button>
+        <h2 id="modal-book-title" class="sheet-title">Novo Livro</h2>
+        <button type="submit" form="form-book" class="link-btn link-btn--strong">Salvar</button>
+      </div>
+
+      <form id="form-book" class="sheet-form">
+        <input type="hidden" id="book-id" />
+
+        <div class="form-group">
+          <label for="book-title">Título do Livro</label>
+          <input type="text" id="book-title" maxlength="120" placeholder="Ex: O Hobbit" required />
+        </div>
+
+        <div class="form-group">
+          <label for="book-author">Autor</label>
+          <input type="text" id="book-author" maxlength="80" placeholder="Ex: J.R.R. Tolkien" required />
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="book-pages">Total de Páginas</label>
+            <input type="number" id="book-pages" min="1" max="20000" inputmode="numeric" placeholder="Ex: 310" required />
+          </div>
+
+          <div class="form-group">
+            <label for="book-status">Status</label>
+            <select id="book-status" required>
+              <option value="reading">Lendo</option>
+              <option value="want_to_read">Quero Ler</option>
+              <option value="completed">Concluído</option>
+            </select>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Notificação Toast -->
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,967 @@
+/**
+ * Meu Diário de Leitura — Aplicação Principal (ES6+)
+ * Arquitetura modularizada em camadas lógicas:
+ *   1. DateUtils      -> Manipulação segura de datas no fuso horário local
+ *   2. StorageService -> Persistência offline no localStorage + Backup JSON
+ *   3. Analytics      -> Cálculos mensais (total, média, recorde, dias sem ler)
+ *   4. ChartRenderer  -> Gráfico de barras mensal interativo em SVG puro
+ *   5. UIController   -> Gerenciamento de eventos, abas, modais e renderização
+ */
+
+'use strict';
+
+/* ==========================================================================
+   1. DateUtils — Utilitários de Data (Fuso Local)
+   ========================================================================== */
+const DateUtils = {
+  /** Retorna a data de hoje no formato YYYY-MM-DD usando o fuso local do aparelho */
+  todayISO() {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  },
+
+  /** Retorna ano e mês atuais no formato { year, month } (month de 1 a 12) */
+  currentYearMonth() {
+    const now = new Date();
+    return { year: now.getFullYear(), month: now.getMonth() + 1 };
+  },
+
+  /** Retorna a quantidade de dias de um mês específico (considera anos bissextos) */
+  getDaysInMonth(year, month) {
+    return new Date(year, month, 0).getDate();
+  },
+
+  /** Formata "2026-12" -> "Dezembro/2026" */
+  formatMonthYear(year, month) {
+    const date = new Date(year, month - 1, 1);
+    const monthName = date.toLocaleDateString('pt-BR', { month: 'long' });
+    const capitalized = monthName.charAt(0).toUpperCase() + monthName.slice(1);
+    return `${capitalized}/${year}`;
+  },
+
+  /** Formata "2026-12-03" -> "03/12/2026" */
+  formatDateBR(isoDate) {
+    if (!isoDate || !isoDate.includes('-')) return isoDate;
+    const [y, m, d] = isoDate.split('-');
+    return `${d}/${m}/${y}`;
+  },
+
+  /** Formata cabeçalho amigável para a data de hoje */
+  formatTodayHeader() {
+    return new Date().toLocaleDateString('pt-BR', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'short'
+    });
+  }
+};
+
+/* ==========================================================================
+   2. StorageService — Persistência em localStorage e Backup JSON
+   ========================================================================== */
+const StorageService = (() => {
+  const STORAGE_KEY = 'reading_journal_v1';
+
+  const DEFAULT_DATA = {
+    version: 1,
+    books: [],
+    sessions: []
+  };
+
+  /** Lê e desserializa os dados do localStorage com fallback seguro */
+  function load() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return structuredClone(DEFAULT_DATA);
+      const parsed = JSON.parse(raw);
+      return {
+        version: 1,
+        books: Array.isArray(parsed.books) ? parsed.books : [],
+        sessions: Array.isArray(parsed.sessions) ? parsed.sessions : []
+      };
+    } catch (err) {
+      console.error('Erro ao ler localStorage:', err);
+      return structuredClone(DEFAULT_DATA);
+    }
+  }
+
+  /** Salva o estado completo no localStorage */
+  function save(data) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  }
+
+  /** Gera um ID único simples baseado em timestamp + aleatório */
+  function createId(prefix) {
+    return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  }
+
+  /** Calcula o total de páginas lidas para um livro específico */
+  function getBookPagesRead(data, bookId) {
+    return data.sessions
+      .filter((s) => s.bookId === bookId)
+      .reduce((sum, s) => sum + Number(s.pages || 0), 0);
+  }
+
+  /** Cria ou atualiza um livro */
+  function upsertBook(bookInput) {
+    const data = load();
+    if (bookInput.id) {
+      const index = data.books.findIndex((b) => b.id === bookInput.id);
+      if (index !== -1) {
+        data.books[index] = {
+          ...data.books[index],
+          title: bookInput.title.trim(),
+          author: bookInput.author.trim(),
+          totalPages: Number(bookInput.totalPages),
+          status: bookInput.status
+        };
+      }
+    } else {
+      data.books.unshift({
+        id: createId('bk'),
+        title: bookInput.title.trim(),
+        author: bookInput.author.trim(),
+        totalPages: Number(bookInput.totalPages),
+        status: bookInput.status,
+        createdAt: new Date().toISOString()
+      });
+    }
+    save(data);
+    return data;
+  }
+
+  /** Exclui um livro e suas sessões associadas */
+  function deleteBook(bookId) {
+    const data = load();
+    data.books = data.books.filter((b) => b.id !== bookId);
+    data.sessions = data.sessions.filter((s) => s.bookId !== bookId);
+    save(data);
+    return data;
+  }
+
+  /** Cria ou atualiza uma sessão de leitura; retorna também se o livro foi concluído */
+  function upsertSession(sessionInput) {
+    const data = load();
+    let autoCompletedBookTitle = null;
+
+    if (sessionInput.id) {
+      const index = data.sessions.findIndex((s) => s.id === sessionInput.id);
+      if (index !== -1) {
+        data.sessions[index] = {
+          ...data.sessions[index],
+          bookId: sessionInput.bookId,
+          date: sessionInput.date,
+          pages: Number(sessionInput.pages)
+        };
+      }
+    } else {
+      data.sessions.push({
+        id: createId('ses'),
+        bookId: sessionInput.bookId,
+        date: sessionInput.date,
+        pages: Number(sessionInput.pages),
+        createdAt: new Date().toISOString()
+      });
+    }
+
+    // Verifica se o livro atingiu 100% das páginas e atualiza o status automaticamente
+    const book = data.books.find((b) => b.id === sessionInput.bookId);
+    if (book && book.status !== 'completed') {
+      const totalRead = getBookPagesRead(data, book.id);
+      if (totalRead >= book.totalPages) {
+        book.status = 'completed';
+        autoCompletedBookTitle = book.title;
+      } else if (book.status === 'want_to_read' && totalRead > 0) {
+        book.status = 'reading';
+      }
+    }
+
+    save(data);
+    return { data, autoCompletedBookTitle };
+  }
+
+  /** Exclui uma sessão de leitura */
+  function deleteSession(sessionId) {
+    const data = load();
+    data.sessions = data.sessions.filter((s) => s.id !== sessionId);
+    save(data);
+    return data;
+  }
+
+  /** Exporta o conteúdo atual como string JSON formatada */
+  function exportJSON() {
+    return JSON.stringify(load(), null, 2);
+  }
+
+  /** Valida e importa um arquivo JSON de backup */
+  function importJSON(jsonText) {
+    const parsed = JSON.parse(jsonText);
+    if (!parsed || !Array.isArray(parsed.books) || !Array.isArray(parsed.sessions)) {
+      throw new Error('Formato de backup inválido.');
+    }
+    const cleanData = {
+      version: 1,
+      books: parsed.books,
+      sessions: parsed.sessions
+    };
+    save(cleanData);
+    return cleanData;
+  }
+
+  return {
+    load,
+    getBookPagesRead,
+    upsertBook,
+    deleteBook,
+    upsertSession,
+    deleteSession,
+    exportJSON,
+    importJSON
+  };
+})();
+
+/* ==========================================================================
+   3. Analytics — Cálculos do Dashboard Mensal
+   ========================================================================== */
+const Analytics = {
+  /**
+   * Agrupa todas as leituras de um mês/ano (1 até o último dia)
+   * e calcula métricas para os cards e destaques do gráfico.
+   */
+  computeMonthlyStats(sessions, year, month) {
+    const daysInMonth = DateUtils.getDaysInMonth(year, month);
+    const monthPrefix = `${year}-${String(month).padStart(2, '0')}-`;
+
+    // Inicializa array de dias [1..daysInMonth] com 0 páginas
+    const dailyTotals = Array.from({ length: daysInMonth }, (_, idx) => ({
+      day: idx + 1,
+      isoDate: `${monthPrefix}${String(idx + 1).padStart(2, '0')}`,
+      pages: 0
+    }));
+
+    // Soma páginas por dia
+    for (const session of sessions) {
+      if (session.date && session.date.startsWith(monthPrefix)) {
+        const dayNum = Number(session.date.slice(8, 10));
+        if (dayNum >= 1 && dayNum <= daysInMonth) {
+          dailyTotals[dayNum - 1].pages += Number(session.pages || 0);
+        }
+      }
+    }
+
+    const totalPages = dailyTotals.reduce((acc, d) => acc + d.pages, 0);
+    const activeDays = dailyTotals.filter((d) => d.pages > 0);
+    const zeroDaysCount = daysInMonth - activeDays.length;
+
+    // Recorde do mês (maior quantidade > 0) e menor leitura (> 0)
+    const maxPages = activeDays.length > 0 ? Math.max(...activeDays.map((d) => d.pages)) : 0;
+    const minReadPages = activeDays.length > 0 ? Math.min(...activeDays.map((d) => d.pages)) : 0;
+
+    const recordDays = activeDays.filter((d) => d.pages === maxPages).map((d) => d.day);
+
+    // Para a média diária: se for o mês atual, divide pelos dias já decorridos; senão, pelos dias do mês
+    const now = DateUtils.currentYearMonth();
+    const isCurrentMonth = now.year === year && now.month === month;
+    const divisorDays = isCurrentMonth ? new Date().getDate() : daysInMonth;
+    const dailyAverage = divisorDays > 0 ? totalPages / divisorDays : 0;
+
+    return {
+      year,
+      month,
+      daysInMonth,
+      divisorDays,
+      dailyTotals,
+      totalPages,
+      dailyAverage,
+      activeDaysCount: activeDays.length,
+      zeroDaysCount,
+      maxPages,
+      minReadPages,
+      recordDays
+    };
+  }
+};
+
+/* ==========================================================================
+   4. ChartRenderer — Gráfico de Barras Mensal Interativo em SVG Puro
+   ========================================================================== */
+const ChartRenderer = {
+  /**
+   * Renderiza o gráfico SVG completo dentro do container informado
+   * e configura a interação de toque/clique em cada barra.
+   */
+  render(containerEl, tooltipEl, stats, selectedDay, onSelectDay) {
+    const { dailyTotals, maxPages, minReadPages } = stats;
+    const count = dailyTotals.length;
+
+    // Dimensões lógicas do viewBox SVG
+    const svgWidth = Math.max(520, count * 18 + 24);
+    const svgHeight = 195;
+    const padTop = 20;
+    const padBottom = 26;
+    const padLeft = 10;
+    const padRight = 10;
+    const plotWidth = svgWidth - padLeft - padRight;
+    const plotHeight = svgHeight - padTop - padBottom;
+
+    const scaleMax = maxPages > 0 ? maxPages : 20;
+    const stepX = plotWidth / count;
+    const barWidth = Math.max(8, Math.min(13, stepX * 0.62));
+
+    // Linhas de grade horizontais (50% e 100%)
+    const midY = padTop + plotHeight * 0.5;
+    let svgContent = `
+      <line class="chart-grid-line" x1="${padLeft}" y1="${padTop}" x2="${svgWidth - padRight}" y2="${padTop}" />
+      <line class="chart-grid-line" x1="${padLeft}" y1="${midY}" x2="${svgWidth - padRight}" y2="${midY}" />
+    `;
+
+    // Constrói cada barra do dia 1 até 28/29/30/31
+    for (let i = 0; i < count; i++) {
+      const item = dailyTotals[i];
+      const xCenter = padLeft + i * stepX + stepX / 2;
+      const barX = xCenter - barWidth / 2;
+
+      let barHeight = 4; // Altura mínima clicável para dias com 0 páginas
+      let barClass = 'chart-bar--zero';
+
+      if (item.pages > 0) {
+        barHeight = Math.max(8, (item.pages / scaleMax) * plotHeight);
+        if (item.pages === maxPages) {
+          barClass = 'chart-bar--record';
+        } else if (item.pages === minReadPages && minReadPages < maxPages) {
+          barClass = 'chart-bar--min';
+        } else {
+          barClass = 'chart-bar--normal';
+        }
+      }
+
+      const barY = padTop + plotHeight - barHeight;
+      const isSelected = selectedDay === item.day;
+      const selectedClass = isSelected ? 'chart-bar--selected' : '';
+      const isRecord = item.pages > 0 && item.pages === maxPages;
+
+      // Exibe todos os números de dias (1..31) ou compacta se necessário — aqui cabem todos com 10px
+      const labelClass = isRecord ? 'chart-day-label chart-day-label--record' : 'chart-day-label';
+
+      svgContent += `
+        <g class="chart-bar-group" data-day="${item.day}" tabindex="0" role="button"
+           aria-label="Dia ${item.day}: ${item.pages} páginas lidas">
+          <!-- Área invisível maior para facilitar o toque no iPhone -->
+          <rect x="${xCenter - stepX / 2}" y="${padTop}" width="${stepX}" height="${plotHeight + padBottom}" fill="transparent" />
+          ${isRecord ? `<circle cx="${xCenter}" cy="${Math.max(8, barY - 7)}" r="3" fill="var(--amber)" />` : ''}
+          <rect class="chart-bar ${barClass} ${selectedClass}"
+                x="${barX.toFixed(1)}" y="${barY.toFixed(1)}"
+                width="${barWidth.toFixed(1)}" height="${barHeight.toFixed(1)}"
+                rx="3.5" ry="3.5" />
+          <text class="${labelClass}" x="${xCenter.toFixed(1)}" y="${svgHeight - 8}">${item.day}</text>
+        </g>
+      `;
+    }
+
+    containerEl.innerHTML = `
+      <svg class="chart-svg" viewBox="0 0 ${svgWidth} ${svgHeight}" preserveAspectRatio="none" role="img" aria-label="Gráfico de barras de leitura diária">
+        ${svgContent}
+      </svg>
+    `;
+
+    // Atualiza tooltip para o dia selecionado (ou padrão)
+    ChartRenderer.updateTooltip(tooltipEl, stats, selectedDay);
+
+    // Eventos de clique/toque nas barras
+    containerEl.querySelectorAll('.chart-bar-group').forEach((group) => {
+      group.addEventListener('click', () => {
+        const day = Number(group.dataset.day);
+        onSelectDay(day);
+      });
+    });
+  },
+
+  updateTooltip(tooltipEl, stats, selectedDay) {
+    const targetDay = selectedDay || (stats.recordDays[0] || 1);
+    const dayInfo = stats.dailyTotals[targetDay - 1];
+    if (!dayInfo) {
+      tooltipEl.textContent = 'Selecione um dia no gráfico';
+      return;
+    }
+
+    let tag = 'Sem leitura';
+    if (dayInfo.pages > 0) {
+      if (dayInfo.pages === stats.maxPages) {
+        tag = 'Recorde do mês';
+      } else if (dayInfo.pages === stats.minReadPages && stats.minReadPages < stats.maxPages) {
+        tag = 'Menor leitura';
+      } else {
+        tag = 'Leitura registrada';
+      }
+    }
+
+    tooltipEl.innerHTML = `
+      <span>${DateUtils.formatDateBR(dayInfo.isoDate)} — <strong>${dayInfo.pages} pág(s)</strong></span>
+      <span>${tag}</span>
+    `;
+  }
+};
+
+/* ==========================================================================
+   5. UIController — Controle de Interface, Modais e Eventos
+   ========================================================================== */
+const UIController = (() => {
+  const STATUS_LABELS = {
+    reading: 'Lendo',
+    completed: 'Concluído',
+    want_to_read: 'Quero Ler'
+  };
+
+  const VIEW_TITLES = {
+    dashboard: 'Resumo',
+    books: 'Meus Livros',
+    history: 'Histórico'
+  };
+
+  // Estado volátil de navegação da UI
+  const uiState = {
+    activeTab: 'dashboard',
+    bookFilter: 'all',
+    selectedYear: DateUtils.currentYearMonth().year,
+    selectedMonth: DateUtils.currentYearMonth().month,
+    selectedChartDay: null
+  };
+
+  // Cache de elementos do DOM
+  const el = {};
+
+  function cacheElements() {
+    el.headerDateLabel = document.getElementById('header-date-label');
+    el.headerViewTitle = document.getElementById('header-view-title');
+    el.btnQuickLog = document.getElementById('btn-quick-log');
+
+    el.tabViews = document.querySelectorAll('.tab-view');
+    el.tabItems = document.querySelectorAll('.tab-item');
+
+    // Dashboard
+    el.btnPrevMonth = document.getElementById('btn-prev-month');
+    el.btnNextMonth = document.getElementById('btn-next-month');
+    el.currentMonthLabel = document.getElementById('current-month-label');
+    el.monthPickerInput = document.getElementById('month-picker-input');
+
+    el.statTotalPages = document.getElementById('stat-total-pages');
+    el.statDailyAvg = document.getElementById('stat-daily-avg');
+    el.statAvgSub = document.getElementById('stat-avg-sub');
+    el.statRecordPages = document.getElementById('stat-record-pages');
+    el.statRecordDay = document.getElementById('stat-record-day');
+    el.statZeroDays = document.getElementById('stat-zero-days');
+    el.statMinDayNote = document.getElementById('stat-min-day-note');
+
+    el.chartActiveDays = document.getElementById('chart-active-days');
+    el.chartTooltip = document.getElementById('chart-tooltip');
+    el.chartContainer = document.getElementById('chart-container');
+    el.dashboardReadingList = document.getElementById('dashboard-reading-list');
+    el.btnGoBooks = document.getElementById('btn-go-books');
+
+    // Livros
+    el.segmentBtns = document.querySelectorAll('.segment-btn');
+    el.btnAddBook = document.getElementById('btn-add-book');
+    el.booksList = document.getElementById('books-list');
+
+    // Histórico & Backup
+    el.sessionsList = document.getElementById('sessions-list');
+    el.btnExportJson = document.getElementById('btn-export-json');
+    el.inputImportJson = document.getElementById('input-import-json');
+
+    // Modal Sessão
+    el.modalSession = document.getElementById('modal-session');
+    el.modalSessionTitle = document.getElementById('modal-session-title');
+    el.formSession = document.getElementById('form-session');
+    el.sessionId = document.getElementById('session-id');
+    el.sessionBook = document.getElementById('session-book');
+    el.sessionDate = document.getElementById('session-date');
+    el.sessionPages = document.getElementById('session-pages');
+
+    // Modal Livro
+    el.modalBook = document.getElementById('modal-book');
+    el.modalBookTitle = document.getElementById('modal-book-title');
+    el.formBook = document.getElementById('form-book');
+    el.bookId = document.getElementById('book-id');
+    el.bookTitle = document.getElementById('book-title');
+    el.bookAuthor = document.getElementById('book-author');
+    el.bookPages = document.getElementById('book-pages');
+    el.bookStatus = document.getElementById('book-status');
+
+    el.toast = document.getElementById('toast');
+  }
+
+  let toastTimer = null;
+  function showToast(message) {
+    el.toast.textContent = message;
+    el.toast.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      el.toast.hidden = true;
+    }, 2800);
+  }
+
+  /** Escapa texto para evitar injeção de HTML ao renderizar títulos/autores */
+  function escapeHTML(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function switchTab(tabName) {
+    uiState.activeTab = tabName;
+    el.headerViewTitle.textContent = VIEW_TITLES[tabName] || 'Resumo';
+
+    el.tabViews.forEach((view) => {
+      view.classList.toggle('is-active', view.id === `view-${tabName}`);
+    });
+    el.tabItems.forEach((btn) => {
+      btn.classList.toggle('is-active', btn.dataset.tab === tabName);
+    });
+  }
+
+  function openModal(modalEl) {
+    modalEl.hidden = false;
+  }
+
+  function closeModal(modalEl) {
+    modalEl.hidden = true;
+  }
+
+  /** Abre modal para cadastrar ou editar livro */
+  function openBookModal(book = null) {
+    if (book) {
+      el.modalBookTitle.textContent = 'Editar Livro';
+      el.bookId.value = book.id;
+      el.bookTitle.value = book.title;
+      el.bookAuthor.value = book.author;
+      el.bookPages.value = book.totalPages;
+      el.bookStatus.value = book.status;
+    } else {
+      el.modalBookTitle.textContent = 'Novo Livro';
+      el.formBook.reset();
+      el.bookId.value = '';
+      el.bookStatus.value = 'reading';
+    }
+    openModal(el.modalBook);
+  }
+
+  /** Abre modal para registrar ou editar sessão de leitura */
+  function openSessionModal(session = null) {
+    const data = StorageService.load();
+    if (data.books.length === 0) {
+      showToast('Cadastre um livro primeiro para registrar sua leitura.');
+      switchTab('books');
+      openBookModal();
+      return;
+    }
+
+    // Popula o <select> de livros priorizando os que estão com status "Lendo"
+    const sortedBooks = [...data.books].sort((a, b) => {
+      const order = { reading: 0, want_to_read: 1, completed: 2 };
+      return (order[a.status] ?? 9) - (order[b.status] ?? 9);
+    });
+
+    el.sessionBook.innerHTML = sortedBooks
+      .map((b) => `<option value="${b.id}">${escapeHTML(b.title)} (${STATUS_LABELS[b.status]})</option>`)
+      .join('');
+
+    if (session) {
+      el.modalSessionTitle.textContent = 'Editar Leitura';
+      el.sessionId.value = session.id;
+      el.sessionBook.value = session.bookId;
+      el.sessionDate.value = session.date;
+      el.sessionPages.value = session.pages;
+    } else {
+      el.modalSessionTitle.textContent = 'Registrar Leitura';
+      el.sessionId.value = '';
+      el.sessionDate.value = DateUtils.todayISO();
+      el.sessionPages.value = '';
+    }
+
+    openModal(el.modalSession);
+  }
+
+  /** Renderiza toda a aplicação com os dados atuais */
+  function renderAll() {
+    const data = StorageService.load();
+    renderDashboard(data);
+    renderBooks(data);
+    renderHistory(data);
+  }
+
+  function renderDashboard(data) {
+    const { selectedYear, selectedMonth } = uiState;
+
+    el.currentMonthLabel.textContent = DateUtils.formatMonthYear(selectedYear, selectedMonth);
+    el.monthPickerInput.value = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}`;
+
+    const stats = Analytics.computeMonthlyStats(data.sessions, selectedYear, selectedMonth);
+
+    // Atualiza cards de resumo
+    el.statTotalPages.textContent = stats.totalPages.toLocaleString('pt-BR');
+    el.statDailyAvg.textContent = stats.dailyAverage.toFixed(1).replace('.', ',');
+    el.statAvgSub.textContent = `págs/dia (${stats.divisorDays}d)`;
+
+    if (stats.maxPages > 0) {
+      el.statRecordPages.textContent = `${stats.maxPages} pág${stats.maxPages > 1 ? 's' : ''}`;
+      el.statRecordDay.textContent =
+        stats.recordDays.length === 1
+          ? `dia ${stats.recordDays[0]}`
+          : `dias ${stats.recordDays.join(', ')}`;
+    } else {
+      el.statRecordPages.textContent = '—';
+      el.statRecordDay.textContent = 'sem registros';
+    }
+
+    el.statZeroDays.textContent = stats.zeroDaysCount;
+    el.statMinDayNote.textContent =
+      stats.activeDaysCount > 0 && stats.minReadPages < stats.maxPages
+        ? `menor leitura: ${stats.minReadPages} pág(s)`
+        : 'sem leitura no mês';
+
+    el.chartActiveDays.textContent = `${stats.activeDaysCount} dia${stats.activeDaysCount === 1 ? '' : 's'} ativo${stats.activeDaysCount === 1 ? '' : 's'}`;
+
+    // Renderiza gráfico SVG interativo
+    ChartRenderer.render(
+      el.chartContainer,
+      el.chartTooltip,
+      stats,
+      uiState.selectedChartDay,
+      (clickedDay) => {
+        uiState.selectedChartDay = clickedDay;
+        renderDashboard(StorageService.load());
+      }
+    );
+
+    // Renderiza resumo dos livros "Lendo Agora"
+    const readingNow = data.books.filter((b) => b.status === 'reading');
+    if (readingNow.length === 0) {
+      el.dashboardReadingList.innerHTML =
+        '<p class="empty-state">Nenhum livro marcado como "Lendo" no momento.</p>';
+    } else {
+      el.dashboardReadingList.innerHTML = readingNow
+        .slice(0, 3)
+        .map((book) => buildBookProgressHTML(data, book, false))
+        .join('');
+    }
+  }
+
+  /** Monta o HTML de um card de livro com barra de progresso automática */
+  function buildBookProgressHTML(data, book, includeActions = true) {
+    const pagesRead = StorageService.getBookPagesRead(data, book.id);
+    const percent = book.totalPages > 0 ? Math.min(100, Math.round((pagesRead / book.totalPages) * 100)) : 0;
+    const isDone = book.status === 'completed' || percent >= 100;
+
+    return `
+      <article class="${includeActions ? 'card ' : ''}book-card" data-book-id="${book.id}">
+        <div class="book-top">
+          <div>
+            <h3 class="book-title">${escapeHTML(book.title)}</h3>
+            <p class="book-author">${escapeHTML(book.author)}</p>
+          </div>
+          <span class="status-pill status-pill--${book.status}">${STATUS_LABELS[book.status]}</span>
+        </div>
+
+        <div>
+          <div class="progress-meta">
+            <span>${pagesRead} de ${book.totalPages} págs</span>
+            <span>${percent}%</span>
+          </div>
+          <div class="progress-track" role="progressbar" aria-valuenow="${percent}" aria-valuemin="0" aria-valuemax="100">
+            <div class="progress-fill ${isDone ? 'progress-fill--done' : ''}" style="width: ${percent}%"></div>
+          </div>
+        </div>
+
+        ${
+          includeActions
+            ? `<div class="card-actions">
+                <button type="button" class="text-action-btn" data-action="edit-book" data-id="${book.id}">Editar</button>
+                <button type="button" class="text-action-btn text-action-btn--danger" data-action="delete-book" data-id="${book.id}">Excluir</button>
+              </div>`
+            : ''
+        }
+      </article>
+    `;
+  }
+
+  function renderBooks(data) {
+    const filtered =
+      uiState.bookFilter === 'all'
+        ? data.books
+        : data.books.filter((b) => b.status === uiState.bookFilter);
+
+    if (filtered.length === 0) {
+      el.booksList.innerHTML = `
+        <div class="card empty-state">
+          Nenhum livro encontrado nesta categoria. Toque em <strong>+ Livro</strong> para cadastrar.
+        </div>
+      `;
+      return;
+    }
+
+    el.booksList.innerHTML = filtered
+      .map((book) => buildBookProgressHTML(data, book, true))
+      .join('');
+  }
+
+  function renderHistory(data) {
+    if (data.sessions.length === 0) {
+      el.sessionsList.innerHTML =
+        '<p class="empty-state">Nenhuma sessão de leitura registrada ainda.</p>';
+      return;
+    }
+
+    const booksMap = new Map(data.books.map((b) => [b.id, b]));
+
+    // Ordenação cronológica decrescente (mais recentes primeiro)
+    const sorted = [...data.sessions].sort((a, b) => {
+      if (a.date !== b.date) return b.date.localeCompare(a.date);
+      return (b.createdAt || '').localeCompare(a.createdAt || '');
+    });
+
+    el.sessionsList.innerHTML = sorted
+      .map((session) => {
+        const book = booksMap.get(session.bookId);
+        const bookTitle = book ? book.title : 'Livro removido';
+        return `
+          <div class="session-row">
+            <div class="session-info">
+              <p class="session-book">${escapeHTML(bookTitle)}</p>
+              <p class="session-meta">${DateUtils.formatDateBR(session.date)}</p>
+            </div>
+            <div class="session-right">
+              <span class="session-pages-badge">+${session.pages} págs</span>
+              <button type="button" class="text-action-btn" data-action="edit-session" data-id="${session.id}">Editar</button>
+              <button type="button" class="text-action-btn text-action-btn--danger" data-action="delete-session" data-id="${session.id}">Excluir</button>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  /** Muda o mês selecionado (+1 ou -1) */
+  function changeMonth(delta) {
+    let m = uiState.selectedMonth + delta;
+    let y = uiState.selectedYear;
+    if (m < 1) {
+      m = 12;
+      y -= 1;
+    } else if (m > 12) {
+      m = 1;
+      y += 1;
+    }
+    uiState.selectedMonth = m;
+    uiState.selectedYear = y;
+    uiState.selectedChartDay = null;
+    renderDashboard(StorageService.load());
+  }
+
+  /** Vincula todos os event listeners da aplicação */
+  function bindEvents() {
+    // Navegação por abas
+    el.tabItems.forEach((btn) => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    el.btnGoBooks.addEventListener('click', () => switchTab('books'));
+
+    // Botões principais de ação
+    el.btnQuickLog.addEventListener('click', () => openSessionModal());
+    el.btnAddBook.addEventListener('click', () => openBookModal());
+
+    // Seletor de mês/ano
+    el.btnPrevMonth.addEventListener('click', () => changeMonth(-1));
+    el.btnNextMonth.addEventListener('click', () => changeMonth(1));
+    el.monthPickerInput.addEventListener('change', (e) => {
+      if (!e.target.value) return;
+      const [y, m] = e.target.value.split('-').map(Number);
+      uiState.selectedYear = y;
+      uiState.selectedMonth = m;
+      uiState.selectedChartDay = null;
+      renderDashboard(StorageService.load());
+    });
+
+    // Filtro de livros (Segmented Control)
+    el.segmentBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        uiState.bookFilter = btn.dataset.filter;
+        el.segmentBtns.forEach((b) => {
+          const active = b === btn;
+          b.classList.toggle('is-active', active);
+          b.setAttribute('aria-selected', String(active));
+        });
+        renderBooks(StorageService.load());
+      });
+    });
+
+    // Delegação de eventos na lista de livros (Editar / Excluir)
+    el.booksList.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-action]');
+      if (!btn) return;
+      const { action, id } = btn.dataset;
+      const data = StorageService.load();
+
+      if (action === 'edit-book') {
+        const book = data.books.find((b) => b.id === id);
+        if (book) openBookModal(book);
+      } else if (action === 'delete-book') {
+        const book = data.books.find((b) => b.id === id);
+        if (book && confirm(`Excluir "${book.title}" e todas as suas sessões de leitura?`)) {
+          StorageService.deleteBook(id);
+          renderAll();
+          showToast('Livro excluído.');
+        }
+      }
+    });
+
+    // Delegação de eventos no histórico de sessões (Editar / Excluir)
+    el.sessionsList.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-action]');
+      if (!btn) return;
+      const { action, id } = btn.dataset;
+      const data = StorageService.load();
+
+      if (action === 'edit-session') {
+        const session = data.sessions.find((s) => s.id === id);
+        if (session) openSessionModal(session);
+      } else if (action === 'delete-session') {
+        if (confirm('Excluir este registro de leitura?')) {
+          StorageService.deleteSession(id);
+          renderAll();
+          showToast('Registro excluído.');
+        }
+      }
+    });
+
+    // Fechar modais
+    document.querySelectorAll('[data-close-modal]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const modal = document.getElementById(btn.dataset.closeModal);
+        if (modal) closeModal(modal);
+      });
+    });
+
+    [el.modalBook, el.modalSession].forEach((backdrop) => {
+      backdrop.addEventListener('click', (e) => {
+        if (e.target === backdrop) closeModal(backdrop);
+      });
+    });
+
+    // Submissão do formulário de Livro
+    el.formBook.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const totalPages = Number(el.bookPages.value);
+      if (!el.bookTitle.value.trim() || !el.bookAuthor.value.trim() || totalPages < 1) {
+        showToast('Preencha todos os campos corretamente.');
+        return;
+      }
+
+      const isEdit = Boolean(el.bookId.value);
+      StorageService.upsertBook({
+        id: el.bookId.value || null,
+        title: el.bookTitle.value,
+        author: el.bookAuthor.value,
+        totalPages,
+        status: el.bookStatus.value
+      });
+
+      closeModal(el.modalBook);
+      renderAll();
+      showToast(isEdit ? 'Livro atualizado!' : 'Livro cadastrado!');
+    });
+
+    // Submissão do formulário de Sessão de Leitura
+    el.formSession.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const pages = Number(el.sessionPages.value);
+      if (!el.sessionBook.value || !el.sessionDate.value || pages < 1) {
+        showToast('Informe o livro, a data e as páginas lidas.');
+        return;
+      }
+
+      const isEdit = Boolean(el.sessionId.value);
+      const { autoCompletedBookTitle } = StorageService.upsertSession({
+        id: el.sessionId.value || null,
+        bookId: el.sessionBook.value,
+        date: el.sessionDate.value,
+        pages
+      });
+
+      // Atualiza o gráfico para o mês da sessão registrada, se necessário
+      const [sYear, sMonth, sDay] = el.sessionDate.value.split('-').map(Number);
+      uiState.selectedYear = sYear;
+      uiState.selectedMonth = sMonth;
+      uiState.selectedChartDay = sDay;
+
+      closeModal(el.modalSession);
+      renderAll();
+
+      if (autoCompletedBookTitle) {
+        showToast(`Parabéns! "${autoCompletedBookTitle}" foi concluído!`);
+      } else {
+        showToast(isEdit ? 'Leitura atualizada!' : 'Leitura registrada!');
+      }
+    });
+
+    // Exportar Backup JSON
+    el.btnExportJson.addEventListener('click', () => {
+      const jsonStr = StorageService.exportJSON();
+      const blob = new Blob([jsonStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `meu-diario-leitura-${DateUtils.todayISO()}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast('Backup JSON exportado!');
+    });
+
+    // Importar Backup JSON
+    el.inputImportJson.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        StorageService.importJSON(text);
+        uiState.selectedChartDay = null;
+        renderAll();
+        showToast('Backup importado com sucesso!');
+      } catch (err) {
+        showToast('Arquivo inválido. Selecione um JSON exportado pelo app.');
+      } finally {
+        e.target.value = '';
+      }
+    });
+  }
+
+  /** Registra o Service Worker para suporte offline */
+  function registerServiceWorker() {
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch((err) => {
+          console.warn('Falha ao registrar Service Worker:', err);
+        });
+      });
+    }
+  }
+
+  function init() {
+    cacheElements();
+    el.headerDateLabel.textContent = DateUtils.formatTodayHeader();
+    bindEvents();
+    renderAll();
+    registerServiceWorker();
+  }
+
+  return { init };
+})();
+
+document.addEventListener('DOMContentLoaded', UIController.init);
