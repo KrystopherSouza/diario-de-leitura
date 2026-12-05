@@ -16,9 +16,74 @@
   <meta name="apple-mobile-web-app-title" content="Diário" />
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
 
-  <link rel="stylesheet" href="./style.css?v=4" />
+  <link rel="stylesheet" href="./style.css?v=5" />
 </head>
 <body>
+  <!-- ==================== TELA DE AUTENTICAÇÃO (LOGIN / CADASTRO) ==================== -->
+  <section id="auth-screen" class="auth-screen" aria-label="Autenticação" hidden>
+    <div class="auth-container">
+      <div class="auth-brand">
+        <div class="auth-logo" aria-hidden="true">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        </div>
+        <h1 class="auth-title">Meu Diário de Leitura</h1>
+        <p class="auth-subtitle">Acompanhe suas páginas, metas e hábitos de leitura.</p>
+      </div>
+
+      <!-- Switcher Entrar / Criar Conta -->
+      <div class="auth-switcher" role="tablist" aria-label="Modo de acesso">
+        <button type="button" class="top-pill-btn is-active" data-auth-mode="login" role="tab" aria-selected="true">Entrar</button>
+        <button type="button" class="top-pill-btn" data-auth-mode="register" role="tab" aria-selected="false">Criar Conta</button>
+      </div>
+
+      <!-- Formulário de Login -->
+      <form id="form-login" class="card auth-card">
+        <div class="form-group">
+          <label for="login-email">E-mail</label>
+          <input type="email" id="login-email" autocomplete="email" placeholder="seu@email.com" required />
+        </div>
+
+        <div class="form-group">
+          <label for="login-password">Senha</label>
+          <input type="password" id="login-password" autocomplete="current-password" placeholder="Sua senha" required />
+        </div>
+
+        <p id="login-error" class="auth-error" role="alert" hidden></p>
+
+        <button type="submit" class="btn-lime-full">Entrar no Diário</button>
+      </form>
+
+      <!-- Formulário de Cadastro -->
+      <form id="form-register" class="card auth-card" hidden>
+        <div class="form-group">
+          <label for="register-name">Nome</label>
+          <input type="text" id="register-name" autocomplete="name" maxlength="60" placeholder="Como quer ser chamado" required />
+        </div>
+
+        <div class="form-group">
+          <label for="register-email">E-mail</label>
+          <input type="email" id="register-email" autocomplete="email" placeholder="seu@email.com" required />
+        </div>
+
+        <div class="form-group">
+          <label for="register-password">Senha (mín. 6 caracteres)</label>
+          <input type="password" id="register-password" autocomplete="new-password" minlength="6" placeholder="Crie uma senha" required />
+        </div>
+
+        <div class="form-group">
+          <label for="register-confirm">Confirmar Senha</label>
+          <input type="password" id="register-confirm" autocomplete="new-password" minlength="6" placeholder="Repita a senha" required />
+        </div>
+
+        <p id="register-error" class="auth-error" role="alert" hidden></p>
+
+        <button type="submit" class="btn-lime-full">Criar Conta</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- ==================== SHELL PRINCIPAL DO APP ==================== -->
+  <div id="app-shell" hidden>
   <!-- Cabeçalho estilo da foto: saudação discreta + título grande + botão circular -->
   <header class="app-header">
     <div class="header-inner">
@@ -191,6 +256,18 @@
         <div id="sessions-list" class="sessions-list"></div>
       </section>
 
+      <!-- Card Minha Conta (Usuário Logado + Sair) -->
+      <section class="card account-card" aria-label="Minha Conta">
+        <div class="account-row">
+          <div class="account-avatar" id="account-avatar" aria-hidden="true">U</div>
+          <div class="account-info">
+            <h2 class="section-title" id="account-name">Leitor</h2>
+            <p class="section-subtitle" id="account-email">email@exemplo.com</p>
+          </div>
+          <button type="button" class="btn-logout" id="btn-logout">Sair</button>
+        </div>
+      </section>
+
       <section class="card backup-card">
         <h2 class="section-title">Backup dos Dados</h2>
         <p class="section-subtitle">
@@ -326,12 +403,14 @@
     </div>
   </div>
 
+  </div><!-- /#app-shell -->
+
   <!-- Camada de Celebração (Confete CSS) -->
   <div id="celebration-layer" class="celebration-layer" aria-hidden="true"></div>
 
   <!-- Notificação Toast -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./app.js?v=4" defer></script>
+  <script src="./app.js?v=5" defer></script>
 </body>
 </html>

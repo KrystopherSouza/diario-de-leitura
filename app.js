@@ -60,10 +60,114 @@ const DateUtils = {
 };
 
 /* ==========================================================================
+   1B. AuthService — Cadastro, Login e Sessão Local por Usuário
+   ========================================================================== */
+const AuthService = (() => {
+  const ACCOUNTS_KEY = 'reading_journal_accounts_v1';
+  const SESSION_KEY = 'reading_journal_active_user_v1';
+  const LEGACY_DATA_KEY = 'reading_journal_v1';
+
+  function loadAccounts() {
+    try {
+      const raw = localStorage.getItem(ACCOUNTS_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveAccounts(accounts) {
+    localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts));
+  }
+
+  /** Gera hash SHA-256 da senha (com fallback seguro caso crypto.subtle não esteja disponível) */
+  async function hashPassword(password) {
+    if (window.crypto?.subtle) {
+      const bytes = new TextEncoder().encode(password);
+      const digest = await window.crypto.subtle.digest('SHA-256', bytes);
+      return Array.from(new Uint8Array(digest))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+    }
+    let hash = 0;
+    for (let i = 0; i < password.length; i++) {
+      hash = (hash << 5) - hash + password.charCodeAt(i);
+      hash |= 0;
+    }
+    return `fb_${hash}`;
+  }
+
+  function getCurrentUser() {
+    const activeId = localStorage.getItem(SESSION_KEY);
+    if (!activeId) return null;
+    return loadAccounts().find((acc) => acc.id === activeId) || null;
+  }
+
+  async function register({ name, email, password }) {
+    const cleanName = name.trim();
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanName || !cleanEmail || password.length < 6) {
+      throw new Error('Preencha nome, e-mail válido e senha com ao menos 6 caracteres.');
+    }
+
+    const accounts = loadAccounts();
+    if (accounts.some((acc) => acc.email === cleanEmail)) {
+      throw new Error('Este e-mail já está cadastrado.');
+    }
+
+    const user = {
+      id: `usr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      name: cleanName,
+      email: cleanEmail,
+      passwordHash: await hashPassword(password),
+      createdAt: new Date().toISOString()
+    };
+
+    // Se for a primeira conta e houver dados legados no aparelho, migra para esta conta
+    if (accounts.length === 0) {
+      const legacyRaw = localStorage.getItem(LEGACY_DATA_KEY);
+      if (legacyRaw) {
+        localStorage.setItem(`reading_journal_data_${user.id}`, legacyRaw);
+      }
+    }
+
+    accounts.push(user);
+    saveAccounts(accounts);
+    localStorage.setItem(SESSION_KEY, user.id);
+    return user;
+  }
+
+  async function login({ email, password }) {
+    const cleanEmail = email.trim().toLowerCase();
+    const accounts = loadAccounts();
+    const user = accounts.find((acc) => acc.email === cleanEmail);
+    if (!user) {
+      throw new Error('E-mail ou senha incorretos.');
+    }
+    const inputHash = await hashPassword(password);
+    if (user.passwordHash !== inputHash) {
+      throw new Error('E-mail ou senha incorretos.');
+    }
+    localStorage.setItem(SESSION_KEY, user.id);
+    return user;
+  }
+
+  function logout() {
+    localStorage.removeItem(SESSION_KEY);
+  }
+
+  return { getCurrentUser, register, login, logout };
+})();
+
+/* ==========================================================================
    2. StorageService — Persistência em localStorage e Backup JSON
    ========================================================================== */
 const StorageService = (() => {
-  const STORAGE_KEY = 'reading_journal_v1';
+  function getStorageKey() {
+    const user = AuthService.getCurrentUser();
+    return user ? `reading_journal_data_${user.id}` : 'reading_journal_v1';
+  }
 
   const BOOK_COLORS = ['indigo', 'emerald', 'amber', 'rose', 'teal', 'graphite'];
 
@@ -80,7 +184,7 @@ const StorageService = (() => {
   /** Lê e desserializa os dados do localStorage com fallback seguro */
   function load() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(getStorageKey());
       if (!raw) return structuredClone(DEFAULT_DATA);
       const parsed = JSON.parse(raw);
       const savedTheme = parsed.settings?.theme;
@@ -109,7 +213,7 @@ const StorageService = (() => {
 
   /** Salva o estado completo no localStorage */
   function save(data) {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    localStorage.setItem(getStorageKey(), JSON.stringify(data));
   }
 
   /** Gera um ID único simples baseado em timestamp + aleatório */
@@ -543,6 +647,25 @@ const UIController = (() => {
   const el = {};
 
   function cacheElements() {
+    // Auth & Conta
+    el.authScreen = document.getElementById('auth-screen');
+    el.appShell = document.getElementById('app-shell');
+    el.authModeBtns = document.querySelectorAll('[data-auth-mode]');
+    el.formLogin = document.getElementById('form-login');
+    el.loginEmail = document.getElementById('login-email');
+    el.loginPassword = document.getElementById('login-password');
+    el.loginError = document.getElementById('login-error');
+    el.formRegister = document.getElementById('form-register');
+    el.registerName = document.getElementById('register-name');
+    el.registerEmail = document.getElementById('register-email');
+    el.registerPassword = document.getElementById('register-password');
+    el.registerConfirm = document.getElementById('register-confirm');
+    el.registerError = document.getElementById('register-error');
+    el.accountAvatar = document.getElementById('account-avatar');
+    el.accountName = document.getElementById('account-name');
+    el.accountEmail = document.getElementById('account-email');
+    el.btnLogout = document.getElementById('btn-logout');
+
     el.headerDateLabel = document.getElementById('header-date-label');
     el.headerViewTitle = document.getElementById('header-view-title');
     el.btnThemeToggle = document.getElementById('btn-theme-toggle');
@@ -1035,8 +1158,99 @@ const UIController = (() => {
     renderDashboard(StorageService.load());
   }
 
+  function switchAuthMode(mode) {
+    const isLogin = mode === 'login';
+    el.formLogin.hidden = !isLogin;
+    el.formRegister.hidden = isLogin;
+    el.loginError.hidden = true;
+    el.registerError.hidden = true;
+    el.authModeBtns.forEach((btn) => {
+      const active = btn.dataset.authMode === mode;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+  }
+
+  /** Sincroniza exibição entre tela de Login/Cadastro e o App principal */
+  function syncAuthView() {
+    const user = AuthService.getCurrentUser();
+    if (!user) {
+      el.authScreen.hidden = false;
+      el.appShell.hidden = true;
+      applyTheme('acid');
+      return;
+    }
+
+    el.authScreen.hidden = true;
+    el.appShell.hidden = false;
+
+    const firstName = user.name.split(' ')[0];
+    el.headerDateLabel.textContent = `Olá, ${firstName}! · ${DateUtils.formatTodayHeader()}`;
+    el.accountAvatar.textContent = firstName.charAt(0).toUpperCase();
+    el.accountName.textContent = user.name;
+    el.accountEmail.textContent = user.email;
+
+    applyTheme(StorageService.load().settings.theme);
+    switchTab('dashboard');
+    renderAll();
+  }
+
   /** Vincula todos os event listeners da aplicação */
   function bindEvents() {
+    // Alternância entre Entrar e Criar Conta
+    el.authModeBtns.forEach((btn) => {
+      btn.addEventListener('click', () => switchAuthMode(btn.dataset.authMode));
+    });
+
+    // Submit Login
+    el.formLogin.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      el.loginError.hidden = true;
+      try {
+        await AuthService.login({
+          email: el.loginEmail.value,
+          password: el.loginPassword.value
+        });
+        el.formLogin.reset();
+        syncAuthView();
+        showToast('Bem-vindo de volta!');
+      } catch (err) {
+        el.loginError.textContent = err.message;
+        el.loginError.hidden = false;
+      }
+    });
+
+    // Submit Cadastro
+    el.formRegister.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      el.registerError.hidden = true;
+      if (el.registerPassword.value !== el.registerConfirm.value) {
+        el.registerError.textContent = 'As senhas não coincidem.';
+        el.registerError.hidden = false;
+        return;
+      }
+      try {
+        await AuthService.register({
+          name: el.registerName.value,
+          email: el.registerEmail.value,
+          password: el.registerPassword.value
+        });
+        el.formRegister.reset();
+        syncAuthView();
+        showToast('Conta criada com sucesso!');
+      } catch (err) {
+        el.registerError.textContent = err.message;
+        el.registerError.hidden = false;
+      }
+    });
+
+    // Logout
+    el.btnLogout.addEventListener('click', () => {
+      AuthService.logout();
+      switchAuthMode('login');
+      syncAuthView();
+      showToast('Você saiu da sua conta.');
+    });
     // Navegação por abas (Dock inferior + Pílulas superiores)
     el.tabItems.forEach((btn) => {
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
@@ -1297,10 +1511,8 @@ const UIController = (() => {
 
   function init() {
     cacheElements();
-    applyTheme(StorageService.load().settings.theme);
-    el.headerDateLabel.textContent = DateUtils.formatTodayHeader();
     bindEvents();
-    renderAll();
+    syncAuthView();
     registerServiceWorker();
   }
 
