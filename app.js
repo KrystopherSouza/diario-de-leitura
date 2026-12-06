@@ -674,13 +674,13 @@ const UIController = (() => {
 
     el.tabViews = document.querySelectorAll('.tab-view');
     el.tabItems = document.querySelectorAll('.dock-item[data-tab]');
-    el.topPillBtns = document.querySelectorAll('.top-pill-btn[data-top-tab]');
     el.btnDockAddBook = document.getElementById('btn-dock-add-book');
 
     // Dashboard (Meta + Streak + Stats)
     el.goalRingCircle = document.getElementById('goal-ring-circle');
     el.goalRingPercent = document.getElementById('goal-ring-percent');
     el.goalNumbers = document.getElementById('goal-numbers');
+    el.goalTarget = document.getElementById('goal-target');
     el.btnEditGoal = document.getElementById('btn-edit-goal');
     el.streakText = document.getElementById('streak-text');
     el.weekStrip = document.getElementById('week-strip');
@@ -752,7 +752,7 @@ const UIController = (() => {
       root.setAttribute('data-theme', 'light');
       el.themeToggleIcon.textContent = '☀';
       el.btnThemeToggle.title = 'Tema: Claro';
-      if (metaTheme) metaTheme.setAttribute('content', '#F4F5F7');
+      if (metaTheme) metaTheme.setAttribute('content', '#EFF1F0');
     } else if (theme === 'sepia') {
       root.setAttribute('data-theme', 'sepia');
       el.themeToggleIcon.textContent = '📖';
@@ -761,14 +761,14 @@ const UIController = (() => {
     } else {
       root.removeAttribute('data-theme');
       el.themeToggleIcon.textContent = '☾';
-      el.btnThemeToggle.title = 'Tema: Acid Dark';
-      if (metaTheme) metaTheme.setAttribute('content', '#141518');
+      el.btnThemeToggle.title = 'Tema: Meia-noite';
+      if (metaTheme) metaTheme.setAttribute('content', '#202331');
     }
   }
 
   /** Dispara efeito comemorativo leve com confete */
   function triggerCelebration() {
-    const colors = ['#E7FC52', '#FFFFFF', '#4ADE80', '#FB923C'];
+    const colors = ['#C29D7A', '#F5F0E8', '#8C9CA0', '#58667C'];
     el.celebrationLayer.innerHTML = '';
     for (let i = 0; i < 28; i++) {
       const piece = document.createElement('span');
@@ -818,11 +818,6 @@ const UIController = (() => {
     });
     el.tabItems.forEach((btn) => {
       btn.classList.toggle('is-active', btn.dataset.tab === tabName);
-    });
-    el.topPillBtns.forEach((btn) => {
-      const active = btn.dataset.topTab === tabName;
-      btn.classList.toggle('is-active', active);
-      btn.setAttribute('aria-selected', String(active));
     });
   }
 
@@ -916,10 +911,11 @@ const UIController = (() => {
     const circumference = 2 * Math.PI * 36; // r = 36 -> ~226.19
     el.goalRingCircle.style.strokeDashoffset = (circumference * (1 - goalPercent / 100)).toFixed(2);
     el.goalRingPercent.textContent = `${goalPercent}%`;
-    el.goalNumbers.textContent = `${stats.totalPages.toLocaleString('pt-BR')} / ${monthlyGoal.toLocaleString('pt-BR')} págs`;
+    el.goalNumbers.textContent = stats.totalPages.toLocaleString('pt-BR');
+    el.goalTarget.textContent = `de ${monthlyGoal.toLocaleString('pt-BR')} ${monthlyGoal === 1 ? 'página' : 'páginas'}`;
     el.streakText.textContent =
       streak === 0
-        ? 'Comece sua sequência hoje'
+        ? 'Esta semana'
         : streak === 1
           ? '1 dia seguido'
           : `${streak} dias seguidos`;
@@ -936,7 +932,7 @@ const UIController = (() => {
     // Atualiza cards de resumo
     el.statTotalPages.textContent = stats.totalPages.toLocaleString('pt-BR');
     el.statDailyAvg.textContent = stats.dailyAverage.toFixed(1).replace('.', ',');
-    el.statAvgSub.textContent = `págs/dia (${stats.divisorDays}d)`;
+    el.statAvgSub.textContent = `páginas/dia · ${stats.divisorDays}d`;
 
     if (stats.maxPages > 0) {
       el.statRecordPages.textContent = `${stats.maxPages} pág${stats.maxPages > 1 ? 's' : ''}`;
@@ -953,7 +949,7 @@ const UIController = (() => {
     el.statMinDayNote.textContent =
       stats.activeDaysCount > 0 && stats.minReadPages < stats.maxPages
         ? `menor leitura: ${stats.minReadPages} pág(s)`
-        : 'sem leitura no mês';
+        : '';
 
     el.chartActiveDays.textContent = `${stats.activeDaysCount} dia${stats.activeDaysCount === 1 ? '' : 's'} ativo${stats.activeDaysCount === 1 ? '' : 's'}`;
 
@@ -1251,12 +1247,9 @@ const UIController = (() => {
       syncAuthView();
       showToast('Você saiu da sua conta.');
     });
-    // Navegação por abas (Dock inferior + Pílulas superiores)
+    // Navegação por abas
     el.tabItems.forEach((btn) => {
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
-    });
-    el.topPillBtns.forEach((btn) => {
-      btn.addEventListener('click', () => switchTab(btn.dataset.topTab));
     });
     el.btnDockAddBook?.addEventListener('click', () => openBookModal());
 
@@ -1266,7 +1259,7 @@ const UIController = (() => {
     el.btnQuickLog.addEventListener('click', () => openSessionModal());
     el.btnAddBook.addEventListener('click', () => openBookModal());
 
-    // Alternar Tema (Acid Dark -> Claro -> Sépia)
+    // Alternar Tema (Meia-noite -> Claro -> Sépia)
     el.btnThemeToggle.addEventListener('click', () => {
       const order = ['acid', 'light', 'sepia'];
       const current = StorageService.load().settings.theme;
@@ -1274,7 +1267,7 @@ const UIController = (() => {
       StorageService.updateSettings({ theme: next });
       applyTheme(next);
       const labels = {
-        acid: 'Tema: Acid Dark',
+        acid: 'Tema: Meia-noite',
         light: 'Tema: Claro',
         sepia: 'Tema: Sépia'
       };

@@ -7,7 +7,7 @@
 
   <!-- Meta tags PWA padrão -->
   <meta name="description" content="Acompanhe seus livros e sessões diárias de leitura 100% offline." />
-  <meta name="theme-color" content="#141518" />
+  <meta name="theme-color" content="#202331" />
   <link rel="manifest" href="./manifest.json" />
 
   <!-- Meta tags específicas para iOS (Safari -> Adicionar à Tela de Início) -->
@@ -16,13 +16,14 @@
   <meta name="apple-mobile-web-app-title" content="Diário" />
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
 
-  <link rel="stylesheet" href="./style.css?v=5" />
+  <link rel="stylesheet" href="./style.css?v=8" />
 </head>
 <body>
   <!-- ==================== TELA DE AUTENTICAÇÃO (LOGIN / CADASTRO) ==================== -->
   <section id="auth-screen" class="auth-screen" aria-label="Autenticação" hidden>
     <div class="auth-container">
       <div class="auth-brand">
+
         <div class="auth-logo" aria-hidden="true">
           <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
         </div>
@@ -30,7 +31,7 @@
         <p class="auth-subtitle">Acompanhe suas páginas, metas e hábitos de leitura.</p>
       </div>
 
-      <!-- Switcher Entrar / Criar Conta -->
+      <div class="auth-access">
       <div class="auth-switcher" role="tablist" aria-label="Modo de acesso">
         <button type="button" class="top-pill-btn is-active" data-auth-mode="login" role="tab" aria-selected="true">Entrar</button>
         <button type="button" class="top-pill-btn" data-auth-mode="register" role="tab" aria-selected="false">Criar Conta</button>
@@ -50,7 +51,7 @@
 
         <p id="login-error" class="auth-error" role="alert" hidden></p>
 
-        <button type="submit" class="btn-lime-full">Entrar no Diário</button>
+        <button type="submit" class="btn-primary-full">Entrar no Diário</button>
       </form>
 
       <!-- Formulário de Cadastro -->
@@ -77,14 +78,14 @@
 
         <p id="register-error" class="auth-error" role="alert" hidden></p>
 
-        <button type="submit" class="btn-lime-full">Criar Conta</button>
+        <button type="submit" class="btn-primary-full">Criar Conta</button>
       </form>
+      </div>
     </div>
   </section>
 
   <!-- ==================== SHELL PRINCIPAL DO APP ==================== -->
   <div id="app-shell" hidden>
-  <!-- Cabeçalho estilo da foto: saudação discreta + título grande + botão circular -->
   <header class="app-header">
     <div class="header-inner">
       <div>
@@ -92,16 +93,10 @@
         <h1 class="header-title" id="header-view-title">Meu Diário</h1>
       </div>
       <div class="header-actions">
-        <button type="button" class="circle-icon-btn" id="btn-theme-toggle" aria-label="Alternar tema" title="Tema: Acid Dark">
+        <button type="button" class="circle-icon-btn" id="btn-theme-toggle" aria-label="Alternar tema" title="Tema: Meia-noite">
           <span id="theme-toggle-icon" aria-hidden="true">☾</span>
         </button>
       </div>
-    </div>
-
-    <!-- Switcher em pílula branca/escura logo abaixo do cabeçalho (como na foto) -->
-    <div class="top-pill-switcher" role="tablist" aria-label="Alternar visualização">
-      <button type="button" class="top-pill-btn is-active" data-top-tab="dashboard" role="tab" aria-selected="true">Visão Geral</button>
-      <button type="button" class="top-pill-btn" data-top-tab="books" role="tab" aria-selected="false">Meus Livros</button>
     </div>
   </header>
 
@@ -109,33 +104,7 @@
   <main class="app-main">
     <!-- ==================== ABA 1: DASHBOARD ==================== -->
     <section id="view-dashboard" class="tab-view is-active" aria-labelledby="header-view-title">
-
-      <!-- HERO CARD AMARELO-LIMA (Inspirado no card principal da foto) -->
-      <section class="hero-lime-card" aria-label="Resumo e meta do mês">
-        <div class="hero-top-row">
-          <div>
-            <h2 class="hero-title">Meta &amp; Ritmo</h2>
-            <div class="hero-pills-row">
-              <span class="hero-badge-pill" id="streak-pill">
-                <span aria-hidden="true">🔥</span>
-                <span id="streak-text">0 dias seguidos</span>
-              </span>
-              <button type="button" class="hero-badge-pill hero-badge-btn" id="btn-edit-goal">
-                <span>🎯 Editar meta</span>
-              </button>
-            </div>
-          </div>
-
-          <div class="hero-ring-badge" title="Progresso da meta">
-            <svg class="activity-ring" viewBox="0 0 88 88" aria-hidden="true">
-              <circle class="ring-track" cx="44" cy="44" r="36" />
-              <circle class="ring-progress" id="goal-ring-circle" cx="44" cy="44" r="36" />
-            </svg>
-            <span class="ring-percent" id="goal-ring-percent">0%</span>
-          </div>
-        </div>
-
-        <!-- Seletor de Mês/Ano dentro do Hero Card -->
+      <section class="goal-card" aria-label="Resumo e meta do mês">
         <div class="hero-month-row" role="region" aria-label="Seletor de mês e ano">
           <button type="button" class="hero-nav-btn" id="btn-prev-month" aria-label="Mês anterior">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
@@ -148,49 +117,59 @@
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
           </button>
         </div>
-
-        <!-- Progresso numérico + Faixa "Sua Semana" -->
-        <div class="hero-footer-row">
-          <div>
-            <span class="hero-sub-label">Progresso do Mês</span>
-            <strong class="goal-numbers" id="goal-numbers">0 / 300 págs</strong>
+        <div class="goal-summary">
+          <div class="goal-copy">
+            <h2 class="hero-title">Meta mensal</h2>
+            <p class="goal-tally"><strong class="goal-numbers" id="goal-numbers">0</strong> <span id="goal-target">de 300 páginas</span></p>
+            <button type="button" class="link-btn" id="btn-edit-goal">Editar meta</button>
           </div>
+          <div class="hero-ring-badge" title="Progresso da meta">
+            <svg class="activity-ring" viewBox="0 0 88 88" aria-hidden="true">
+              <circle class="ring-track" cx="44" cy="44" r="36" />
+              <circle class="ring-progress" id="goal-ring-circle" cx="44" cy="44" r="36" />
+            </svg>
+            <span class="ring-percent" id="goal-ring-percent">0%</span>
+          </div>
+        </div>
+        <div class="hero-footer-row">
+          <span id="streak-text">Sua semana</span>
           <div class="week-strip" id="week-strip" aria-label="Leituras desta semana"></div>
         </div>
       </section>
-
-      <!-- BENTO CARDS ESCUROS (Estilo dos 2 cards inferiores da foto com ícone circular no topo) -->
       <div class="stats-grid">
         <article class="bento-card card">
-          <div class="bento-icon-circle bento-icon--lime" aria-hidden="true">
+          <div class="bento-icon-circle bento-icon--reading" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
           </div>
+          <span class="bento-label">Páginas no mês</span>
           <strong class="bento-value" id="stat-total-pages">0</strong>
-          <span class="bento-label">Total no Mês (págs)</span>
         </article>
 
         <article class="bento-card card">
           <div class="bento-icon-circle bento-icon--soft" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
           </div>
+          <span class="bento-label">Média diária</span>
           <strong class="bento-value" id="stat-daily-avg">0</strong>
-          <span class="bento-label" id="stat-avg-sub">Média págs/dia</span>
+          <span class="stat-note" id="stat-avg-sub"></span>
         </article>
 
         <article class="bento-card card">
           <div class="bento-icon-circle bento-icon--amber" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
           </div>
+          <span class="bento-label">Recorde diário</span>
           <strong class="bento-value" id="stat-record-pages">—</strong>
-          <span class="bento-label" id="stat-record-day">Recorde do mês</span>
+          <span class="stat-note" id="stat-record-day"></span>
         </article>
 
         <article class="bento-card card">
           <div class="bento-icon-circle bento-icon--muted" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
           </div>
+          <span class="bento-label">Dias sem ler</span>
           <strong class="bento-value" id="stat-zero-days">0</strong>
-          <span class="bento-label" id="stat-min-day-note">Dias sem ler</span>
+          <span class="stat-note" id="stat-min-day-note"></span>
         </article>
       </div>
 
@@ -198,7 +177,7 @@
       <section class="card chart-card" aria-label="Gráfico de leitura mensal">
         <div class="card-header-row">
           <div>
-            <h2 class="section-title">Leitura Diária</h2>
+            <h2 class="section-title">Leitura diária</h2>
             <p class="section-subtitle">Toque em uma barra para ver os detalhes do dia</p>
           </div>
           <span class="badge-pill" id="chart-active-days">0 dias ativos</span>
@@ -222,7 +201,7 @@
       <!-- Lendo Agora -->
       <section class="card reading-now-card">
         <div class="card-header-row">
-          <h2 class="section-title">Lendo Agora</h2>
+          <h2 class="section-title">Lendo agora</h2>
           <button type="button" class="link-btn" id="btn-go-books">Ver todos</button>
         </div>
         <div id="dashboard-reading-list" class="mini-book-list"></div>
@@ -249,7 +228,7 @@
       <section class="card">
         <div class="card-header-row">
           <div>
-            <h2 class="section-title">Sessões Recentes</h2>
+            <h2 class="section-title">Sessões recentes</h2>
             <p class="section-subtitle">Histórico cronológico dos seus registros</p>
           </div>
         </div>
@@ -269,7 +248,7 @@
       </section>
 
       <section class="card backup-card">
-        <h2 class="section-title">Backup dos Dados</h2>
+        <h2 class="section-title">Backup dos dados</h2>
         <p class="section-subtitle">
           Seus livros e sessões ficam salvos localmente neste dispositivo. Exporte um arquivo JSON para guardar ou transferir para outro aparelho.
         </p>
@@ -283,8 +262,6 @@
       </section>
     </section>
   </main>
-
-  <!-- DOCK FLUTUANTE INFERIOR (Idêntico à foto: pílula escura com botão central amarelo-lima) -->
   <nav class="floating-dock" aria-label="Navegação principal">
     <button type="button" class="dock-item is-active" data-tab="dashboard" aria-label="Resumo">
       <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
@@ -293,8 +270,6 @@
     <button type="button" class="dock-item" data-tab="books" aria-label="Livros">
       <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
     </button>
-
-    <!-- Botão Central em Destaque Lima (Registrar Leitura) -->
     <button type="button" class="dock-center-cta" id="btn-quick-log" aria-label="Registrar leitura" title="Registrar Leitura">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
     </button>
@@ -390,12 +365,12 @@
         <div class="form-group">
           <label>Cor da Capa</label>
           <div class="color-picker-row" id="book-color-picker" role="radiogroup" aria-label="Cor da capa do livro">
-            <button type="button" class="color-swatch is-selected" data-color="indigo" style="--swatch: linear-gradient(135deg, #5856D6, #007AFF);" aria-label="Azul Índigo"></button>
-            <button type="button" class="color-swatch" data-color="emerald" style="--swatch: linear-gradient(135deg, #34C759, #00C7BE);" aria-label="Verde Esmeralda"></button>
-            <button type="button" class="color-swatch" data-color="amber" style="--swatch: linear-gradient(135deg, #FF9F0A, #FF6B00);" aria-label="Âmbar"></button>
-            <button type="button" class="color-swatch" data-color="rose" style="--swatch: linear-gradient(135deg, #FF2D55, #AF52DE);" aria-label="Rosa Roxo"></button>
-            <button type="button" class="color-swatch" data-color="teal" style="--swatch: linear-gradient(135deg, #30B0C7, #32ADE6);" aria-label="Turquesa"></button>
-            <button type="button" class="color-swatch" data-color="graphite" style="--swatch: linear-gradient(135deg, #48484A, #1C1C1E);" aria-label="Grafite"></button>
+            <button type="button" class="color-swatch is-selected" data-color="indigo" aria-label="Azul Índigo"></button>
+            <button type="button" class="color-swatch" data-color="emerald" aria-label="Verde Esmeralda"></button>
+            <button type="button" class="color-swatch" data-color="amber" aria-label="Âmbar"></button>
+            <button type="button" class="color-swatch" data-color="rose" aria-label="Rosa Roxo"></button>
+            <button type="button" class="color-swatch" data-color="teal" aria-label="Turquesa"></button>
+            <button type="button" class="color-swatch" data-color="graphite" aria-label="Grafite"></button>
           </div>
           <input type="hidden" id="book-color" value="indigo" />
         </div>
@@ -411,6 +386,6 @@
   <!-- Notificação Toast -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./app.js?v=5" defer></script>
+  <script src="./app.js?v=8" defer></script>
 </body>
 </html>
