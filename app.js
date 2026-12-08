@@ -182,18 +182,22 @@ const StorageService = (() => {
   };
 
   /** Lê e desserializa os dados do localStorage com fallback seguro */
+  function readSettings(settings, fallback = DEFAULT_DATA.settings) {
+    const goal = Number(settings?.monthlyGoal);
+    return {
+      monthlyGoal: Number.isSafeInteger(goal) && goal > 0 ? goal : fallback.monthlyGoal,
+      theme: ['acid', 'light', 'sepia'].includes(settings?.theme) ? settings.theme : fallback.theme
+    };
+  }
+
   function load() {
     try {
       const raw = localStorage.getItem(getStorageKey());
       if (!raw) return structuredClone(DEFAULT_DATA);
       const parsed = JSON.parse(raw);
-      const savedTheme = parsed.settings?.theme;
       return {
         version: 1,
-        settings: {
-          monthlyGoal: Number(parsed.settings?.monthlyGoal) > 0 ? Number(parsed.settings.monthlyGoal) : 300,
-          theme: ['acid', 'light', 'sepia'].includes(savedTheme) ? savedTheme : 'acid'
-        },
+        settings: readSettings(parsed.settings),
         books: Array.isArray(parsed.books) ? parsed.books : [],
         sessions: Array.isArray(parsed.sessions) ? parsed.sessions : []
       };
@@ -244,6 +248,7 @@ const StorageService = (() => {
           author: bookInput.author.trim(),
           totalPages: Number(bookInput.totalPages),
           status: bookInput.status,
+          autoCompleted: bookInput.status === 'completed' && data.books[index].autoCompleted === true,
           color: chosenColor
         };
       }
@@ -271,18 +276,36 @@ const StorageService = (() => {
     return data;
   }
 
+  function updateReadingStatus(data, bookId) {
+    const book = data.books.find((item) => item.id === bookId);
+    if (!book) return null;
+    const total = getBookPagesRead(data, bookId);
+    if (book.status !== 'completed' && total >= book.totalPages) {
+      book.status = 'completed';
+      book.autoCompleted = true;
+      return book.title;
+    }
+    if ((book.autoCompleted && total < book.totalPages) || (book.status === 'want_to_read' && total > 0)) {
+      book.status = 'reading';
+      book.autoCompleted = false;
+    }
+    return null;
+  }
+
   /** Cria ou atualiza uma sessão de leitura; retorna também se o livro foi concluído */
   function upsertSession(sessionInput) {
     const data = load();
-    let autoCompletedBookTitle = null;
+    let previousBookId;
 
     if (sessionInput.id) {
       const index = data.sessions.findIndex((s) => s.id === sessionInput.id);
       if (index !== -1) {
+        previousBookId = data.sessions[index].bookId;
         data.sessions[index] = {
           ...data.sessions[index],
           bookId: sessionInput.bookId,
           date: sessionInput.date,
+          note: (sessionInput.note ?? data.sessions[index].note ?? '').trim(),
           pages: Number(sessionInput.pages)
         };
       }
@@ -291,22 +314,14 @@ const StorageService = (() => {
         id: createId('ses'),
         bookId: sessionInput.bookId,
         date: sessionInput.date,
+        note: (sessionInput.note || '').trim(),
         pages: Number(sessionInput.pages),
         createdAt: new Date().toISOString()
       });
     }
 
-    // Verifica se o livro atingiu 100% das páginas e atualiza o status automaticamente
-    const book = data.books.find((b) => b.id === sessionInput.bookId);
-    if (book && book.status !== 'completed') {
-      const totalRead = getBookPagesRead(data, book.id);
-      if (totalRead >= book.totalPages) {
-        book.status = 'completed';
-        autoCompletedBookTitle = book.title;
-      } else if (book.status === 'want_to_read' && totalRead > 0) {
-        book.status = 'reading';
-      }
-    }
+    if (previousBookId && previousBookId !== sessionInput.bookId) updateReadingStatus(data, previousBookId);
+    const autoCompletedBookTitle = updateReadingStatus(data, sessionInput.bookId);
 
     save(data);
     return { data, autoCompletedBookTitle };
@@ -315,7 +330,9 @@ const StorageService = (() => {
   /** Exclui uma sessão de leitura */
   function deleteSession(sessionId) {
     const data = load();
+    const removed = data.sessions.find((session) => session.id === sessionId);
     data.sessions = data.sessions.filter((s) => s.id !== sessionId);
+    if (removed) updateReadingStatus(data, removed.bookId);
     save(data);
     return data;
   }
@@ -333,6 +350,7 @@ const StorageService = (() => {
     }
     const cleanData = {
       version: 1,
+      settings: readSettings(parsed.settings, load().settings),
       books: parsed.books,
       sessions: parsed.sessions
     };
@@ -726,6 +744,12 @@ const UIController = (() => {
     el.sessionBook = document.getElementById('session-book');
     el.sessionDate = document.getElementById('session-date');
     el.sessionPages = document.getElementById('session-pages');
+    el.sessionMode = document.getElementById('session-mode');
+    el.sessionPreview = document.getElementById('session-preview');
+    el.sessionNote = document.getElementById('session-note');
+    el.sessionPagesLabel = document.getElementById('session-pages-label');
+    el.sessionShortcuts = document.getElementById('session-shortcuts');
+    el.bookSearch = document.getElementById('book-search');
     el.quickPageChips = document.querySelectorAll('.quick-chip');
 
     // Modal Livro
@@ -850,6 +874,35 @@ const UIController = (() => {
   }
 
   /** Abre modal para registrar ou editar sessão de leitura */
+  function refreshSessionPages() {
+    const positionMode = el.sessionMode.value === 'position';
+    const data = StorageService.load();
+    const book = data.books.find((item) => item.id === el.sessionBook.value);
+    const editIndex = data.sessions.findIndex((item) => item.id === el.sessionId.value);
+    const previous = data.sessions.reduce((sum, item, index) => {
+      const earlier = item.date < el.sessionDate.value ||
+        (item.date === el.sessionDate.value && (editIndex < 0 || index < editIndex));
+      return earlier && index !== editIndex && item.bookId === book?.id ? sum + Number(item.pages) : sum;
+    }, 0);
+    el.sessionPagesLabel.textContent = positionMode ? 'Página em que parei' : 'Páginas lidas';
+    el.sessionPages.min = positionMode ? previous + 1 : 1;
+    el.sessionPages.max = positionMode ? book?.totalPages || 20000 : 20000;
+    el.sessionPages.placeholder = positionMode ? String(previous + 1) : 'Ex: 25';
+    el.sessionShortcuts.hidden = positionMode;
+    el.sessionPreview.hidden = !positionMode;
+    const value = Number(el.sessionPages.value);
+    const pages = positionMode ? value - previous : value;
+    if (positionMode) {
+      let message = `Página anterior: ${previous}.`;
+      if (previous >= book?.totalPages) message = 'Todas as páginas já foram registradas até essa data.';
+      else if (el.sessionPages.value && el.sessionPages.validity.valid) {
+        message += ` Nesta sessão: ${pages} ${pages === 1 ? 'página lida' : 'páginas lidas'}.`;
+      } else if (el.sessionPages.value) message += ` Informe uma página entre ${previous + 1} e ${book.totalPages}.`;
+      el.sessionPreview.textContent = message;
+    }
+    return pages;
+  }
+
   function openSessionModal(session = null, preselectedBookId = null) {
     const data = StorageService.load();
     if (data.books.length === 0) {
@@ -885,6 +938,9 @@ const UIController = (() => {
       el.sessionPages.value = '';
     }
 
+    el.sessionMode.value = 'count';
+    el.sessionNote.value = session?.note || '';
+    refreshSessionPages();
     openModal(el.modalSession);
   }
 
@@ -986,6 +1042,15 @@ const UIController = (() => {
     const coverColor = book.color || 'indigo';
     const initial = (book.title || '?').trim().charAt(0).toUpperCase();
 
+    const notes = includeActions ? data.sessions
+      .filter((session) => session.bookId === book.id && session.note)
+      .sort((a, b) => a.date.localeCompare(b.date) || (a.createdAt || '').localeCompare(b.createdAt || '')) : [];
+    const notesHTML = notes.length ? `<details class="book-notes">
+      <summary>Anotações (${notes.length})</summary>
+      <ol>${notes.map((s) => `<li><small>${escapeHTML(DateUtils.formatDateBR(s.date))}</small>
+        <p class="reading-note">${escapeHTML(s.note)}</p></li>`).join('')}</ol>
+    </details>` : '';
+
     // Previsão de término baseada no ritmo médio por dia ativo
     const remaining = Math.max(0, book.totalPages - pagesRead);
     const pace = Analytics.computePacePerActiveDay(data.sessions);
@@ -1023,6 +1088,7 @@ const UIController = (() => {
           </div>
         </div>
 
+        ${notesHTML}
         ${
           includeActions
             ? `<div class="card-actions">
@@ -1045,10 +1111,17 @@ const UIController = (() => {
     el.countWant.textContent = data.books.filter((b) => b.status === 'want_to_read').length;
     el.countCompleted.textContent = data.books.filter((b) => b.status === 'completed').length;
 
-    const filtered =
-      uiState.bookFilter === 'all'
-        ? data.books
-        : data.books.filter((b) => b.status === uiState.bookFilter);
+    const normalize = (text) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const query = normalize(el.bookSearch.value.trim());
+    const filtered = data.books.filter((book) =>
+      (uiState.bookFilter === 'all' || book.status === uiState.bookFilter) &&
+      (normalize(book.title).includes(query) || normalize(book.author).includes(query))
+    );
+
+    if (query && !filtered.length) {
+      el.booksList.innerHTML = '<p class="card empty-state-box" role="status">Nenhum livro encontrado. Tente outro título, autor ou filtro.</p>';
+      return;
+    }
 
     if (filtered.length === 0) {
       el.booksList.innerHTML = `
@@ -1121,6 +1194,7 @@ const UIController = (() => {
                 <div class="session-info">
                   <p class="session-book">${escapeHTML(bookTitle)}</p>
                   <p class="session-meta">${DateUtils.formatDateBR(session.date)}</p>
+                  ${session.note ? `<p class="reading-note">${escapeHTML(session.note)}</p>` : ''}
                 </div>
               </div>
               <div class="session-right">
@@ -1242,6 +1316,7 @@ const UIController = (() => {
 
     // Logout
     el.btnLogout.addEventListener('click', () => {
+      el.bookSearch.value = '';
       AuthService.logout();
       switchAuthMode('login');
       syncAuthView();
@@ -1273,6 +1348,15 @@ const UIController = (() => {
       };
       showToast(labels[next]);
     });
+
+    el.sessionMode.addEventListener('change', () => {
+      el.sessionPages.value = '';
+      refreshSessionPages();
+    });
+    el.sessionPages.addEventListener('input', refreshSessionPages);
+    el.sessionBook.addEventListener('change', refreshSessionPages);
+    el.sessionDate.addEventListener('input', refreshSessionPages);
+    el.bookSearch.addEventListener('input', () => renderBooks(StorageService.load()));
 
     // Chips de atalho rápido para somar páginas no modal de leitura
     el.quickPageChips.forEach((chip) => {
@@ -1416,7 +1500,8 @@ const UIController = (() => {
     // Submissão do formulário de Sessão de Leitura
     el.formSession.addEventListener('submit', (e) => {
       e.preventDefault();
-      const pages = Number(el.sessionPages.value);
+      const pages = refreshSessionPages();
+      if (!el.formSession.reportValidity()) return;
       if (!el.sessionBook.value || !el.sessionDate.value || pages < 1) {
         showToast('Informe o livro, a data e as páginas lidas.');
         return;
@@ -1433,6 +1518,7 @@ const UIController = (() => {
         id: el.sessionId.value || null,
         bookId: el.sessionBook.value,
         date: el.sessionDate.value,
+        note: el.sessionNote.value,
         pages
       });
 
@@ -1479,7 +1565,8 @@ const UIController = (() => {
       if (!file) return;
       try {
         const text = await file.text();
-        StorageService.importJSON(text);
+        const restored = StorageService.importJSON(text);
+        applyTheme(restored.settings.theme);
         uiState.selectedChartDay = null;
         renderAll();
         showToast('Backup importado com sucesso!');

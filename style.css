@@ -1043,6 +1043,7 @@ select {
 }
 
 .form-group input,
+.form-group textarea,
 .form-group select {
   width: 100%;
   min-height: 44px;
@@ -1386,3 +1387,12 @@ input::placeholder { color: var(--text-tertiary); opacity: 1; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+.shelf-search { margin-bottom: 1rem; }
+#session-shortcuts[hidden] { display: none; }
+#session-preview, .book-notes { color: var(--text-secondary); }
+#session-note { resize: vertical; font-family: inherit; }
+.book-notes summary { cursor: pointer; }
+.book-notes ol { padding-inline-start: 1.4rem; }
+.book-notes li { margin-top: .6rem; }
+.reading-note { white-space: pre-wrap; overflow-wrap: anywhere; }
