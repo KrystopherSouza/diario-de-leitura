@@ -776,23 +776,23 @@ const UIController = (() => {
       root.setAttribute('data-theme', 'light');
       el.themeToggleIcon.textContent = '☀';
       el.btnThemeToggle.title = 'Tema: Claro';
-      if (metaTheme) metaTheme.setAttribute('content', '#EFF1F0');
+      if (metaTheme) metaTheme.setAttribute('content', '#F5EEE8');
     } else if (theme === 'sepia') {
       root.setAttribute('data-theme', 'sepia');
       el.themeToggleIcon.textContent = '📖';
       el.btnThemeToggle.title = 'Tema: Sépia';
-      if (metaTheme) metaTheme.setAttribute('content', '#F5EFE6');
+      if (metaTheme) metaTheme.setAttribute('content', '#ECD7C4');
     } else {
       root.removeAttribute('data-theme');
       el.themeToggleIcon.textContent = '☾';
       el.btnThemeToggle.title = 'Tema: Meia-noite';
-      if (metaTheme) metaTheme.setAttribute('content', '#202331');
+      if (metaTheme) metaTheme.setAttribute('content', '#122324');
     }
   }
 
   /** Dispara efeito comemorativo leve com confete */
   function triggerCelebration() {
-    const colors = ['#C29D7A', '#F5F0E8', '#8C9CA0', '#58667C'];
+    const colors = ['#DB9F75', '#F9EEE4', '#545748', '#804012'];
     el.celebrationLayer.innerHTML = '';
     for (let i = 0; i < 28; i++) {
       const piece = document.createElement('span');
