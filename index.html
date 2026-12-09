@@ -16,7 +16,7 @@
   <meta name="apple-mobile-web-app-title" content="Diário" />
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
 
-  <link rel="stylesheet" href="./style.css?v=14" />
+  <link rel="stylesheet" href="./style.css?v=15" />
 </head>
 <body>
   <!-- ==================== TELA DE AUTENTICAÇÃO (LOGIN / CADASTRO) ==================== -->
@@ -104,8 +104,21 @@
   <main class="app-main">
     <!-- ==================== ABA 1: DASHBOARD ==================== -->
     <section id="view-dashboard" class="tab-view is-active" aria-labelledby="header-view-title">
-      <section class="goal-card" aria-label="Resumo e meta do mês">
-        <div class="hero-month-row" role="region" aria-label="Seletor de mês e ano">
+      <section class="card xp-card" aria-labelledby="xp-level">
+        <div class="xp-intro"><div><p>Experiência de leitura</p><h2 id="xp-level">Nível 1</h2></div>
+          <span class="xp-seal" aria-hidden="true">✦</span></div>
+        <p class="xp-balance"><strong id="xp-total"></strong> XP no total</p>
+        <progress id="xp-progress" max="100" value="0" aria-label="XP neste nível"></progress>
+        <p id="xp-step"></p><p id="xp-next"></p>
+      </section>
+      <!-- Gráfico Mensal Interativo (SVG puro) -->
+      <section class="card chart-card" aria-label="Gráfico de leitura mensal">
+        <div class="card-header-row">
+          <div>
+            <h2 class="section-title">Leitura no mês</h2>
+
+          </div>
+<div class="hero-month-row" role="region" aria-label="Seletor de mês e ano">
           <button type="button" class="hero-nav-btn" id="btn-prev-month" aria-label="Mês anterior">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
           </button>
@@ -117,19 +130,36 @@
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
           </button>
         </div>
+        </div>
+
+        <div class="month-totals">
+          <div><strong id="stat-total-pages"></strong><span>páginas lidas</span></div>
+          <div><strong id="xp-month"></strong><span>ganhos no mês</span></div>
+        </div>
+        <div id="chart-tooltip" class="chart-tooltip" aria-live="polite">
+          Selecione um dia no gráfico
+        </div>
+
+        <div class="chart-scroll-area" id="chart-container"></div>
+
+        <div class="chart-legend"><span id="chart-active-days"></span>
+          <span class="legend-item"><i class="dot dot--record"></i>Recorde</span>
+          <span class="legend-item"><i class="dot dot--normal"></i>Leitura</span>
+          <span class="legend-item"><i class="dot dot--min"></i>Menor leitura</span>
+          <span class="legend-item"><i class="dot dot--zero"></i>Sem leitura</span>
+          <span class="legend-item"><i class="dot dot--today"></i>Hoje</span>
+        </div>
+      </section>
+
+      <section class="goal-card" aria-label="Resumo e meta do mês">
         <div class="goal-summary">
           <div class="goal-copy">
             <h2 class="hero-title">Meta mensal</h2>
             <p class="goal-tally"><strong class="goal-numbers" id="goal-numbers">0</strong> <span id="goal-target">de 300 páginas</span></p>
             <button type="button" class="link-btn" id="btn-edit-goal">Editar meta</button>
           </div>
-          <div class="hero-ring-badge" title="Progresso da meta">
-            <svg class="activity-ring" viewBox="0 0 88 88" aria-hidden="true">
-              <circle class="ring-track" cx="44" cy="44" r="36" />
-              <circle class="ring-progress" id="goal-ring-circle" cx="44" cy="44" r="36" />
-            </svg>
-            <span class="ring-percent" id="goal-ring-percent">0%</span>
-          </div>
+          <div class="goal-linear"><span id="goal-ring-percent"></span>
+            <progress id="goal-progress" max="100" value="0" aria-label="Progresso da meta mensal"></progress></div>
         </div>
         <div class="hero-footer-row">
           <span id="streak-text">Sua semana</span>
@@ -137,14 +167,6 @@
         </div>
       </section>
       <div class="stats-grid">
-        <article class="bento-card card">
-          <div class="bento-icon-circle bento-icon--reading" aria-hidden="true">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
-          </div>
-          <span class="bento-label">Páginas no mês</span>
-          <strong class="bento-value" id="stat-total-pages">0</strong>
-        </article>
-
         <article class="bento-card card">
           <div class="bento-icon-circle bento-icon--soft" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
@@ -173,42 +195,6 @@
         </article>
       </div>
 
-      <section class="card xp-card" aria-labelledby="xp-heading">
-        <div class="card-header-row">
-          <h2 id="xp-heading" class="section-title">Experiência de leitura</h2>
-          <strong class="badge-pill" id="xp-level">Nível 1</strong>
-        </div>
-        <strong id="xp-total"></strong>
-        <progress id="xp-progress" max="100" value="0" aria-label="XP neste nível"></progress>
-        <p id="xp-next" class="section-subtitle"></p>
-        <p id="xp-month"></p>
-      </section>
-
-      <!-- Gráfico Mensal Interativo (SVG puro) -->
-      <section class="card chart-card" aria-label="Gráfico de leitura mensal">
-        <div class="card-header-row">
-          <div>
-            <h2 class="section-title">Leitura diária</h2>
-            <p class="section-subtitle">Toque em uma barra para ver os detalhes do dia</p>
-          </div>
-          <span class="badge-pill" id="chart-active-days">0 dias ativos</span>
-        </div>
-
-        <div id="chart-tooltip" class="chart-tooltip" aria-live="polite">
-          Selecione um dia no gráfico
-        </div>
-
-        <div class="chart-scroll-area" id="chart-container"></div>
-
-        <div class="chart-legend">
-          <span class="legend-item"><i class="dot dot--record"></i>Recorde</span>
-          <span class="legend-item"><i class="dot dot--normal"></i>Leitura</span>
-          <span class="legend-item"><i class="dot dot--min"></i>Menor leitura</span>
-          <span class="legend-item"><i class="dot dot--zero"></i>Sem leitura</span>
-          <span class="legend-item"><i class="dot dot--today"></i>Hoje</span>
-        </div>
-      </section>
-
       <!-- Lendo Agora -->
       <section class="card reading-now-card">
         <div class="card-header-row">
@@ -221,6 +207,12 @@
 
     <!-- ==================== ABA 2: LIVROS ==================== -->
     <section id="view-books" class="tab-view" aria-label="Meus Livros">
+      <section id="shelf-feature" hidden><h2>Lendo agora</h2><div id="shelf-current"></div></section>
+      <div class="shelf-heading"><h2>Meus livros</h2><button type="button" class="btn-secondary-pill" id="btn-add-book">+ Livro</button></div>
+      <div class="form-group shelf-search">
+        <label for="book-search">Buscar na estante</label>
+        <input type="search" id="book-search" placeholder="Buscar por título ou autor" />
+      </div>
       <div class="toolbar-row">
         <div class="filter-chips-scroll" role="tablist" aria-label="Filtrar livros por status">
           <button type="button" class="segment-btn is-active" data-filter="all" role="tab" aria-selected="true">Todos <span class="chip-count" id="count-all">0</span></button>
@@ -228,13 +220,9 @@
           <button type="button" class="segment-btn" data-filter="want_to_read" role="tab" aria-selected="false">Quero Ler <span class="chip-count" id="count-want">0</span></button>
           <button type="button" class="segment-btn" data-filter="completed" role="tab" aria-selected="false">Concluídos <span class="chip-count" id="count-completed">0</span></button>
         </div>
-        <button type="button" class="btn-secondary-pill" id="btn-add-book">+ Livro</button>
+
       </div>
 
-      <div class="form-group shelf-search">
-        <label for="book-search">Buscar na estante</label>
-        <input type="search" id="book-search" placeholder="Título ou autor" />
-      </div>
       <div id="books-list" class="books-list"></div>
     </section>
 
@@ -431,6 +419,6 @@
   <!-- Notificação Toast -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./app.js?v=14" defer></script>
+  <script src="./app.js?v=15" defer></script>
 </body>
 </html>

@@ -673,8 +673,8 @@ const UIController = (() => {
   };
 
   const VIEW_TITLES = {
-    dashboard: 'Meu Diário',
-    books: 'Meus Livros',
+    dashboard: 'Meu resumo',
+    books: 'Minha estante',
     history: 'Histórico'
   };
 
@@ -721,7 +721,7 @@ const UIController = (() => {
     el.btnDockAddBook = document.getElementById('btn-dock-add-book');
 
     // Dashboard (Meta + Streak + Stats)
-    el.goalRingCircle = document.getElementById('goal-ring-circle');
+    el.goalProgress = document.getElementById('goal-progress');
     el.goalRingPercent = document.getElementById('goal-ring-percent');
     el.goalNumbers = document.getElementById('goal-numbers');
     el.goalTarget = document.getElementById('goal-target');
@@ -1097,17 +1097,17 @@ const UIController = (() => {
     const stats = Analytics.computeMonthlyStats(data.sessions, selectedYear, selectedMonth);
     const reward = Analytics.readingRewards(data.sessions, el.monthPickerInput.value);
     document.getElementById('xp-level').textContent = `Nível ${reward.level}`;
-    document.getElementById('xp-total').textContent = `${reward.totalXP} XP acumulados`;
+    document.getElementById('xp-total').textContent = reward.totalXP.toLocaleString('pt-BR');
     document.getElementById('xp-progress').value = reward.levelProgress;
-    document.getElementById('xp-next').textContent = `${reward.levelProgress}/100 XP para o nível ${reward.level + 1} · ${reward.nextRewardPages === 1 ? 'Falta 1 página' : `Faltam ${reward.nextRewardPages} páginas`} para +10 XP.`;
-    document.getElementById('xp-month').textContent = `${el.currentMonthLabel.textContent} · ${reward.monthlyXP} XP`;
+    document.getElementById('xp-step').textContent = `${reward.levelProgress} de 100 XP para o nível ${reward.level + 1}`;
+    document.getElementById('xp-next').textContent = `${reward.nextRewardPages === 1 ? 'Falta 1 página' : `Faltam ${reward.nextRewardPages} páginas`} para +10 XP.`;
+    document.getElementById('xp-month').textContent = `${reward.monthlyXP} XP`;
     const streak = Analytics.computeStreak(data.sessions);
 
     // Atualiza Anel de Meta Mensal (Activity Ring) e Sequência (Streak)
     const monthlyGoal = data.settings?.monthlyGoal || 300;
     const goalPercent = Math.min(100, Math.round((stats.totalPages / monthlyGoal) * 100));
-    const circumference = 2 * Math.PI * 36; // r = 36 -> ~226.19
-    el.goalRingCircle.style.strokeDashoffset = (circumference * (1 - goalPercent / 100)).toFixed(2);
+    el.goalProgress.value = goalPercent;
     el.goalRingPercent.textContent = `${goalPercent}%`;
     el.goalNumbers.textContent = stats.totalPages.toLocaleString('pt-BR');
     el.goalTarget.textContent = `de ${monthlyGoal.toLocaleString('pt-BR')} ${monthlyGoal === 1 ? 'página' : 'páginas'}`;
@@ -1234,9 +1234,11 @@ const UIController = (() => {
         ${
           includeActions
             ? `<div class="card-actions">
-                <button type="button" class="text-action-btn" data-action="quick-log" data-id="${book.id}">+ Registrar</button>
+                <button type="button" class="text-action-btn" data-action="quick-log" data-id="${book.id}">Registrar leitura</button>
+                <details class="book-options"><summary>Opções</summary><div>
                 <button type="button" class="text-action-btn" data-action="edit-book" data-id="${book.id}">Editar</button>
                 <button type="button" class="text-action-btn text-action-btn--danger" data-action="delete-book" data-id="${book.id}">Excluir</button>
+                </div></details>
               </div>`
             : `<div class="card-actions">
                 <button type="button" class="text-action-btn" data-action="quick-log" data-id="${book.id}">+ Registrar leitura</button>
@@ -1260,6 +1262,9 @@ const UIController = (() => {
       (normalize(book.title).includes(query) || normalize(book.author).includes(query))
     );
 
+    const featured = !query && uiState.bookFilter === 'all' && filtered.find((book) => book.status === 'reading');
+    document.getElementById('shelf-feature').hidden = !featured;
+    document.getElementById('shelf-current').innerHTML = featured ? buildBookProgressHTML(data, featured, true) : '';
     if (query && !filtered.length) {
       el.booksList.innerHTML = '<p class="card empty-state-box" role="status">Nenhum livro encontrado. Tente outro título, autor ou filtro.</p>';
       return;
@@ -1280,7 +1285,7 @@ const UIController = (() => {
       return;
     }
 
-    el.booksList.innerHTML = filtered
+    el.booksList.innerHTML = filtered.filter((book) => book !== featured)
       .map((book) => buildBookProgressHTML(data, book, true))
       .join('');
   }
@@ -1596,7 +1601,7 @@ const UIController = (() => {
     });
 
     // Delegação de eventos na lista de livros (Registrar / Editar / Excluir)
-    el.booksList.addEventListener('click', (e) => {
+    document.getElementById('view-books').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-action]');
       if (!btn) return;
       const { action, id } = btn.dataset;
