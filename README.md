@@ -44,3 +44,9 @@ Confira a prévia e toque em **Salvar**. Para voltar à capa colorida, abra **Ed
 1. Abra o link do projeto no navegador **Safari**.
 2. Toque no ícone de **Compartilhar** (quadrado com seta para cima na barra inferior).
 3. Selecione a opção **Adicionar à Tela de Início**.
+
+## ⭐ Experiência de leitura
+
+No **Resumo**, o cartão **Experiência de leitura** mostra seu nível, o XP acumulado e quanto falta para a próxima recompensa. Você começa no nível 1, ganha **10 XP a cada 5 páginas** e sobe um nível a cada **100 XP**. As páginas podem vir de livros e sessões diferentes.
+
+Use o seletor de mês do Resumo para consultar o XP de cada mês. Se você ler 3 páginas no fim de janeiro e mais 2 em fevereiro, os 10 XP entram em fevereiro. O nível continua acumulando na virada do mês. Leituras antigas também contam, e corrigir ou excluir um registro recalcula o saldo.

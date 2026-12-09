@@ -16,7 +16,7 @@
   <meta name="apple-mobile-web-app-title" content="Diário" />
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
 
-  <link rel="stylesheet" href="./style.css?v=12" />
+  <link rel="stylesheet" href="./style.css?v=14" />
 </head>
 <body>
   <!-- ==================== TELA DE AUTENTICAÇÃO (LOGIN / CADASTRO) ==================== -->
@@ -172,6 +172,17 @@
           <span class="stat-note" id="stat-min-day-note"></span>
         </article>
       </div>
+
+      <section class="card xp-card" aria-labelledby="xp-heading">
+        <div class="card-header-row">
+          <h2 id="xp-heading" class="section-title">Experiência de leitura</h2>
+          <strong class="badge-pill" id="xp-level">Nível 1</strong>
+        </div>
+        <strong id="xp-total"></strong>
+        <progress id="xp-progress" max="100" value="0" aria-label="XP neste nível"></progress>
+        <p id="xp-next" class="section-subtitle"></p>
+        <p id="xp-month"></p>
+      </section>
 
       <!-- Gráfico Mensal Interativo (SVG puro) -->
       <section class="card chart-card" aria-label="Gráfico de leitura mensal">
@@ -420,6 +431,6 @@
   <!-- Notificação Toast -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./app.js?v=13" defer></script>
+  <script src="./app.js?v=14" defer></script>
 </body>
 </html>

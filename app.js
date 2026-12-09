@@ -379,6 +379,28 @@ const StorageService = (() => {
    3. Analytics — Cálculos do Dashboard Mensal
    ========================================================================== */
 const Analytics = {
+  readingRewards(sessions, monthKey) {
+    let total = 0;
+    let before = 0;
+    let during = 0;
+    for (const session of sessions) {
+      const pages = Number(session.pages);
+      if (!Number.isSafeInteger(pages) || pages <= 0 || typeof session.date !== 'string') continue;
+      total += pages;
+      const month = session.date.slice(0, 7);
+      if (month < monthKey) before += pages;
+      if (month === monthKey) during += pages;
+    }
+    const xpFor = (pages) => Math.floor(pages / 5) * 10;
+    const totalXP = xpFor(total);
+    return {
+      totalXP,
+      level: 1 + Math.floor(totalXP / 100),
+      levelProgress: totalXP % 100,
+      nextRewardPages: 5 - total % 5,
+      monthlyXP: xpFor(before + during) - xpFor(before)
+    };
+  },
   /**
    * Agrupa todas as leituras de um mês/ano (1 até o último dia)
    * e calcula métricas para os cards e destaques do gráfico.
@@ -1073,6 +1095,12 @@ const UIController = (() => {
     el.monthPickerInput.value = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}`;
 
     const stats = Analytics.computeMonthlyStats(data.sessions, selectedYear, selectedMonth);
+    const reward = Analytics.readingRewards(data.sessions, el.monthPickerInput.value);
+    document.getElementById('xp-level').textContent = `Nível ${reward.level}`;
+    document.getElementById('xp-total').textContent = `${reward.totalXP} XP acumulados`;
+    document.getElementById('xp-progress').value = reward.levelProgress;
+    document.getElementById('xp-next').textContent = `${reward.levelProgress}/100 XP para o nível ${reward.level + 1} · ${reward.nextRewardPages === 1 ? 'Falta 1 página' : `Faltam ${reward.nextRewardPages} páginas`} para +10 XP.`;
+    document.getElementById('xp-month').textContent = `${el.currentMonthLabel.textContent} · ${reward.monthlyXP} XP`;
     const streak = Analytics.computeStreak(data.sessions);
 
     // Atualiza Anel de Meta Mensal (Activity Ring) e Sequência (Streak)
@@ -1694,15 +1722,17 @@ const UIController = (() => {
       closeModal(el.modalSession);
       renderAll();
 
-      if (autoCompletedBookTitle) {
-        triggerCelebration();
-        showToast(`Parabéns! "${autoCompletedBookTitle}" foi concluído!`);
-      } else if (!wasGoalMet && isGoalNowMet) {
-        triggerCelebration();
-        showToast('Meta mensal atingida! Parabéns!');
-      } else {
-        showToast(isEdit ? 'Leitura atualizada!' : 'Leitura registrada!');
-      }
+      const monthKey = el.sessionDate.value.slice(0, 7);
+      const previous = Analytics.readingRewards(prevData.sessions, monthKey);
+      const current = Analytics.readingRewards(newData.sessions, monthKey);
+      const gained = current.totalXP - previous.totalXP;
+      const messages = [];
+      if (autoCompletedBookTitle) messages.push(`“${autoCompletedBookTitle}” concluído!`);
+      if (!wasGoalMet && isGoalNowMet) messages.push('Meta mensal atingida!');
+      if (gained > 0) messages.push(`+${gained} XP!`);
+      if (current.level > previous.level) messages.push(`Você chegou ao nível ${current.level}!`);
+      if (autoCompletedBookTitle || (!wasGoalMet && isGoalNowMet) || current.level > previous.level) triggerCelebration();
+      showToast(messages.join(' ') || (isEdit ? 'Leitura atualizada!' : 'Leitura registrada!'));
     });
 
     // Exportar Backup JSON
