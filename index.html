@@ -386,6 +386,15 @@
           <div id="cover-preview"></div>
           <p id="cover-message" class="section-subtitle" role="status"></p>
           <div id="cover-results"></div>
+          <details class="cover-alternatives">
+            <summary>Outras formas de encontrar a capa</summary>
+            <p class="section-subtitle">Busque pelo título e autor no Google Imagens. Salve a capa no aparelho e escolha o arquivo aqui. Você também pode usar uma foto do seu livro.</p>
+            <div class="cover-tools">
+              <button id="web-cover" type="button" class="link-btn">Abrir Google Imagens</button>
+              <button id="choose-cover" type="button" class="btn-secondary-pill">Escolher imagem</button>
+              <input id="cover-file" type="file" accept="image/*" hidden>
+            </div>
+          </details>
         </div>
         <div class="form-group">
           <label>Cor de fundo</label>
@@ -411,6 +420,6 @@
   <!-- Notificação Toast -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./app.js?v=12" defer></script>
+  <script src="./app.js?v=13" defer></script>
 </body>
 </html>

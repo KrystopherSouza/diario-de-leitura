@@ -249,6 +249,7 @@ const StorageService = (() => {
           totalPages: Number(bookInput.totalPages),
           status: bookInput.status,
           coverId: bookInput.coverId,
+          coverPhoto: bookInput.coverPhoto,
           autoCompleted: bookInput.status === 'completed' && data.books[index].autoCompleted === true,
           color: chosenColor
         };
@@ -261,6 +262,7 @@ const StorageService = (() => {
         totalPages: Number(bookInput.totalPages),
         status: bookInput.status,
         coverId: bookInput.coverId,
+        coverPhoto: bookInput.coverPhoto,
         color: chosenColor,
         createdAt: new Date().toISOString()
       });
@@ -858,11 +860,47 @@ const UIController = (() => {
 
   let coverRequest;
   let selectedCover = null;
+  let pendingPhoto;
   const coverControl = (id) => document.getElementById(id);
 
   function coverImage(id) {
+    if (typeof id === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(id)) {
+      return `<img class="catalog-cover" alt="" src="${id}">`;
+    }
     if (!Number.isSafeInteger(id) || id <= 0) return '';
     return `<img class="catalog-cover" alt="" src="https://covers.openlibrary.org/b/id/${id}-M.jpg?default=false">`;
+  }
+
+  async function importCover(file) {
+    if (!file) return;
+    coverRequest?.abort();
+    const request = new AbortController();
+    coverRequest = pendingPhoto = request;
+    const message = coverControl('cover-message');
+    coverControl('cover-results').replaceChildren();
+    message.textContent = 'Preparando a imagem…';
+    const url = URL.createObjectURL(file);
+    try {
+      const photo = new Image();
+      photo.src = url;
+      await photo.decode();
+      if (request.signal.aborted) return;
+      const scale = Math.min(1, 320 / photo.width, 480 / photo.height);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(photo.width * scale));
+      canvas.height = Math.max(1, Math.round(photo.height * scale));
+      const context = canvas.getContext('2d');
+      context.fillStyle = '#fff';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(photo, 0, 0, canvas.width, canvas.height);
+      selectCover(canvas.toDataURL('image/jpeg', 0.8));
+      message.textContent = 'Imagem selecionada. Salve o livro para aplicar.';
+    } catch {
+      if (!request.signal.aborted) message.textContent = 'Não foi possível abrir a imagem. Tente um arquivo JPG ou PNG.';
+    } finally {
+      URL.revokeObjectURL(url);
+      if (pendingPhoto === request) pendingPhoto = null;
+    }
   }
 
   function selectCover(id) {
@@ -928,7 +966,8 @@ const UIController = (() => {
   /** Abre modal para cadastrar ou editar livro */
   function openBookModal(book = null) {
     coverRequest?.abort();
-    selectCover(book?.coverId || null);
+    selectCover(book?.coverPhoto || book?.coverId || null);
+    document.querySelector('.cover-alternatives').open = false;
     coverControl('cover-message').textContent = '';
     if (book) {
       el.modalBookTitle.textContent = 'Editar Livro';
@@ -1143,7 +1182,7 @@ const UIController = (() => {
       <article class="${includeActions ? 'card ' : ''}book-card" data-book-id="${book.id}">
         <div class="book-top">
           <div class="book-main-row">
-            <div class="book-cover-mini book-cover--${coverColor}" aria-hidden="true">${escapeHTML(initial)}${coverImage(book.coverId)}</div>
+            <div class="book-cover-mini book-cover--${coverColor}" aria-hidden="true">${escapeHTML(initial)}${coverImage(book.coverPhoto || book.coverId)}</div>
             <div>
               <h3 class="book-title">${escapeHTML(book.title)}</h3>
               <p class="book-author">${escapeHTML(book.author)}</p>
@@ -1265,7 +1304,7 @@ const UIController = (() => {
           return `
             <div class="session-row">
               <div class="session-left">
-                <div class="book-cover-mini book-cover-mini--sm book-cover--${coverColor}" aria-hidden="true">${escapeHTML(initial)}${coverImage(book?.coverId)}</div>
+                <div class="book-cover-mini book-cover-mini--sm book-cover--${coverColor}" aria-hidden="true">${escapeHTML(initial)}${coverImage(book?.coverPhoto || book?.coverId)}</div>
                 <div class="session-info">
                   <p class="session-book">${escapeHTML(bookTitle)}</p>
                   <p class="session-meta">${DateUtils.formatDateBR(session.date)}</p>
@@ -1409,6 +1448,22 @@ const UIController = (() => {
     el.btnQuickLog.addEventListener('click', () => openSessionModal());
     el.btnAddBook.addEventListener('click', () => openBookModal());
     coverControl('find-cover').addEventListener('click', searchCovers);
+    coverControl('web-cover').addEventListener('click', () => {
+      if (!el.bookTitle.value.trim()) {
+        coverControl('cover-message').textContent = 'Digite o título do livro para buscar a capa.';
+        el.bookTitle.focus();
+        return;
+      }
+      const query = [el.bookTitle.value.trim(), el.bookAuthor.value.trim(), 'capa do livro'].filter(Boolean).join(' ');
+      const params = new URLSearchParams({ tbm: 'isch', q: query });
+      window.open(`https://www.google.com/search?${params}`, '_blank', 'noopener,noreferrer');
+    });
+    const fileInput = coverControl('cover-file');
+    coverControl('choose-cover').addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', () => {
+      importCover(fileInput.files[0]);
+      fileInput.value = '';
+    });
     coverControl('remove-cover').addEventListener('click', () => {
       coverRequest?.abort();
       selectCover(null);
@@ -1577,15 +1632,26 @@ const UIController = (() => {
       }
 
       const isEdit = Boolean(el.bookId.value);
-      StorageService.upsertBook({
-        id: el.bookId.value || null,
-        title: el.bookTitle.value,
-        author: el.bookAuthor.value,
-        totalPages,
-        status: el.bookStatus.value,
-        color: el.bookColor.value,
-        coverId: selectedCover
-      });
+      if (pendingPhoto && !pendingPhoto.signal.aborted) {
+        showToast('Aguarde a prévia da imagem antes de salvar.');
+        return;
+      }
+      try {
+        StorageService.upsertBook({
+          id: el.bookId.value || null,
+          title: el.bookTitle.value,
+          author: el.bookAuthor.value,
+          totalPages,
+          status: el.bookStatus.value,
+          color: el.bookColor.value,
+          coverId: Number.isSafeInteger(selectedCover) ? selectedCover : null,
+          coverPhoto: typeof selectedCover === 'string' ? selectedCover : undefined
+        });
+      } catch (err) {
+        if (err.name !== 'QuotaExceededError') throw err;
+        showToast('Armazenamento cheio. Remova a foto ou escolha uma capa do catálogo.');
+        return;
+      }
 
       closeModal(el.modalBook);
       renderAll();
