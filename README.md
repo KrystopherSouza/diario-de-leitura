@@ -8,14 +8,25 @@ Aplicativo web **mobile-first** e instalável (**Progressive Web App**) desenvol
 
 ## ✨ Funcionalidades
 
-- **Gestão de Acervo:** Cadastro de livros com título, autor, total de páginas e status (*Lendo*, *Concluído*, *Quero Ler*), com cálculo automático da barra de progresso.
-- **Registro Diário:** Lançamento rápido de páginas lidas por data e livro, mantendo um histórico cronológico editável.
-- **Dashboard e Gráfico Mensal:** Visualização comparativa dos dias com maior e menor volume de leitura no mês, total de páginas lidas e média diária.
-- **Funcionamento Offline (PWA):** Armazenamento local via `LocalStorage` e suporte a instalação na tela inicial do iPhone (Safari) como um aplicativo nativo.
-- **Autenticação de Usuários:** Tela de login e cadastro com validação de campos obrigatórios e formatação de e-mail/senha.
-- **Controle de Sessão:** Persistência de login (ex.: via LocalStorage / Session / Token JWT) e opção de logout seguro.
-- **Proteção de Rotas:** Restrição de acesso às telas internas do aplicativo apenas para usuários autenticados.
-- **Feedback Visual:** Mensagens de erro claras para credenciais inválidas ou falhas no preenchimento.
+- **Estante.** Cadastre livros com título, autor e total de páginas. Busque por título ou autor e acompanhe os livros que quer ler, está lendo ou já concluiu.
+- **Capas.** Escolha uma capa da Open Library ou use uma imagem do aparelho. A capa aparece na estante, em **Lendo agora** e no histórico. Livros sem imagem aparecem com a cor escolhida e a inicial do título.
+- **Registro de leitura.** Informe quantas páginas leu ou em qual página parou. O app calcula o avanço e atualiza o progresso do livro. Cada sessão aceita uma anotação opcional e pode ser editada no histórico.
+- **Resumo mensal.** Defina uma meta de páginas e acompanhe o total lido, a média diária, a sequência de dias de leitura e o gráfico de atividade do mês.
+- **Conta e backup.** Cada conta tem um diário salvo no navegador. O login permanece ativo até você sair. Em **Backup dos dados**, você pode exportar e importar o diário em formato JSON.
+- **Leitura offline.** Após o primeiro carregamento, você pode consultar a estante e registrar sessões sem internet. Imagens escolhidas no aparelho ficam disponíveis offline. A busca de capas e o primeiro carregamento das imagens da Open Library precisam de conexão.
+
+## 🖼️ Como colocar a capa de um livro
+
+1. Abra **Livros** e toque em **+ Livro**. Para um livro que já está na estante, toque em **Editar**.
+2. Confira o título e o autor e toque em **Buscar capa pelo título**. O app consulta a Open Library e mostra as miniaturas encontradas.
+3. Toque na capa que corresponde ao seu exemplar, confira a prévia e toque em **Salvar**.
+
+Se a sua edição não aparecer, abra **Outras formas de encontrar a capa** e escolha uma opção.
+
+- **Abrir Google Imagens** abre uma busca pelo título e autor em outra aba. Salve a imagem desejada no aparelho, volte ao app e toque em **Escolher imagem**.
+- **Escolher imagem** também permite usar uma foto que você tirou da capa do seu próprio exemplar.
+
+Confira a prévia e toque em **Salvar**. Para voltar à capa colorida, abra **Editar**, toque em **Remover capa** e salve a alteração.
 
 ---
 
