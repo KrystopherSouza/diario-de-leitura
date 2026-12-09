@@ -16,7 +16,7 @@
   <meta name="apple-mobile-web-app-title" content="Diário" />
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
 
-  <link rel="stylesheet" href="./style.css?v=11" />
+  <link rel="stylesheet" href="./style.css?v=12" />
 </head>
 <body>
   <!-- ==================== TELA DE AUTENTICAÇÃO (LOGIN / CADASTRO) ==================== -->
@@ -379,7 +379,16 @@
         </div>
 
         <div class="form-group">
-          <label>Cor da Capa</label>
+          <div class="cover-tools">
+            <button id="find-cover" type="button" class="btn-secondary-pill">Buscar capa pelo título</button>
+            <button id="remove-cover" type="button" class="link-btn" hidden>Remover capa</button>
+          </div>
+          <div id="cover-preview"></div>
+          <p id="cover-message" class="section-subtitle" role="status"></p>
+          <div id="cover-results"></div>
+        </div>
+        <div class="form-group">
+          <label>Cor de fundo</label>
           <div class="color-picker-row" id="book-color-picker" role="radiogroup" aria-label="Cor da capa do livro">
             <button type="button" class="color-swatch is-selected" data-color="indigo" aria-label="Azul Índigo"></button>
             <button type="button" class="color-swatch" data-color="emerald" aria-label="Verde Esmeralda"></button>
@@ -402,6 +411,6 @@
   <!-- Notificação Toast -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./app.js?v=11" defer></script>
+  <script src="./app.js?v=12" defer></script>
 </body>
 </html>

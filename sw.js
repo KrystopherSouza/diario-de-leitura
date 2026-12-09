@@ -4,14 +4,14 @@
  * Garante funcionamento 100% offline após o primeiro carregamento.
  */
 
-const CACHE_NAME = 'diario-leitura-v11';
+const CACHE_NAME = 'diario-leitura-v12';
 
 // Arquivos essenciais que compõem a casca (App Shell) do aplicativo
 const APP_SHELL_ASSETS = [
   './',
   './index.html',
-  './style.css?v=11',
-  './app.js?v=11',
+  './style.css?v=12',
+  './app.js?v=12',
   './manifest.json',
   './icons/apple-touch-icon.png',
   './icons/icon-192.png',

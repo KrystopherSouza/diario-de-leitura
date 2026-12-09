@@ -248,6 +248,7 @@ const StorageService = (() => {
           author: bookInput.author.trim(),
           totalPages: Number(bookInput.totalPages),
           status: bookInput.status,
+          coverId: bookInput.coverId,
           autoCompleted: bookInput.status === 'completed' && data.books[index].autoCompleted === true,
           color: chosenColor
         };
@@ -259,6 +260,7 @@ const StorageService = (() => {
         author: bookInput.author.trim(),
         totalPages: Number(bookInput.totalPages),
         status: bookInput.status,
+        coverId: bookInput.coverId,
         color: chosenColor,
         createdAt: new Date().toISOString()
       });
@@ -850,11 +852,84 @@ const UIController = (() => {
   }
 
   function closeModal(modalEl) {
+    if (modalEl === el.modalBook) coverRequest?.abort();
     modalEl.hidden = true;
+  }
+
+  let coverRequest;
+  let selectedCover = null;
+  const coverControl = (id) => document.getElementById(id);
+
+  function coverImage(id) {
+    if (!Number.isSafeInteger(id) || id <= 0) return '';
+    return `<img class="catalog-cover" alt="" src="https://covers.openlibrary.org/b/id/${id}-M.jpg?default=false">`;
+  }
+
+  function selectCover(id) {
+    selectedCover = id;
+    coverControl('cover-preview').innerHTML = coverImage(id);
+    coverControl('remove-cover').hidden = !id;
+    coverControl('cover-results').replaceChildren();
+  }
+
+  async function searchCovers() {
+    coverRequest?.abort();
+    const request = new AbortController();
+    coverRequest = request;
+    const message = coverControl('cover-message');
+    const results = coverControl('cover-results');
+    results.replaceChildren();
+    const title = el.bookTitle.value.trim();
+    if (!title) {
+      message.textContent = 'Digite o título do livro para buscar a capa.';
+      el.bookTitle.focus();
+      return;
+    }
+    message.textContent = 'Buscando capas na Open Library…';
+    const params = new URLSearchParams({ title, lang: 'pt', fields: 'title,author_name,cover_i,editions,editions.title,editions.cover_i', limit: '12' });
+    if (el.bookAuthor.value.trim()) params.set('author', el.bookAuthor.value.trim());
+    const timeout = setTimeout(() => request.abort('timeout'), 15000);
+    try {
+      const response = await fetch(`https://openlibrary.org/search.json?${params}`, { signal: request.signal });
+      if (!response.ok) throw new Error();
+      const { docs } = await response.json();
+      if (request.signal.aborted) return;
+      const seen = new Set();
+      for (const work of docs) {
+        for (const item of [...(work.editions?.docs || []), work]) {
+          const image = coverImage(item.cover_i);
+          if (!image || seen.has(item.cover_i)) continue;
+          seen.add(item.cover_i);
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'cover-option';
+          button.innerHTML = image;
+          const caption = document.createElement('span');
+          caption.textContent = [item.title, work.author_name?.join(', ')].filter(Boolean).join(' · ');
+          button.append(caption);
+          button.addEventListener('click', () => {
+            selectCover(item.cover_i);
+            message.textContent = 'Capa selecionada. Salve o livro para aplicar.';
+            coverControl('remove-cover').focus();
+          });
+          results.append(button);
+        }
+      }
+      message.textContent = seen.size ? 'Escolha a capa do seu livro.' : 'Nenhuma capa encontrada. Tente outro título ou ajuste o autor.';
+    } catch {
+      if (coverRequest === request && (!request.signal.aborted || request.signal.reason === 'timeout')) {
+        message.textContent = 'Não foi possível buscar as capas. Confira a conexão e tente novamente.';
+      }
+    } finally {
+      clearTimeout(timeout);
+    }
   }
 
   /** Abre modal para cadastrar ou editar livro */
   function openBookModal(book = null) {
+    coverRequest?.abort();
+    selectCover(book?.coverId || null);
+    coverControl('cover-message').textContent = '';
     if (book) {
       el.modalBookTitle.textContent = 'Editar Livro';
       el.bookId.value = book.id;
@@ -1068,7 +1143,7 @@ const UIController = (() => {
       <article class="${includeActions ? 'card ' : ''}book-card" data-book-id="${book.id}">
         <div class="book-top">
           <div class="book-main-row">
-            <div class="book-cover-mini book-cover--${coverColor}" aria-hidden="true">${escapeHTML(initial)}</div>
+            <div class="book-cover-mini book-cover--${coverColor}" aria-hidden="true">${escapeHTML(initial)}${coverImage(book.coverId)}</div>
             <div>
               <h3 class="book-title">${escapeHTML(book.title)}</h3>
               <p class="book-author">${escapeHTML(book.author)}</p>
@@ -1190,7 +1265,7 @@ const UIController = (() => {
           return `
             <div class="session-row">
               <div class="session-left">
-                <div class="book-cover-mini book-cover-mini--sm book-cover--${coverColor}" aria-hidden="true">${escapeHTML(initial)}</div>
+                <div class="book-cover-mini book-cover-mini--sm book-cover--${coverColor}" aria-hidden="true">${escapeHTML(initial)}${coverImage(book?.coverId)}</div>
                 <div class="session-info">
                   <p class="session-book">${escapeHTML(bookTitle)}</p>
                   <p class="session-meta">${DateUtils.formatDateBR(session.date)}</p>
@@ -1333,6 +1408,25 @@ const UIController = (() => {
     // Botões principais de ação
     el.btnQuickLog.addEventListener('click', () => openSessionModal());
     el.btnAddBook.addEventListener('click', () => openBookModal());
+    coverControl('find-cover').addEventListener('click', searchCovers);
+    coverControl('remove-cover').addEventListener('click', () => {
+      coverRequest?.abort();
+      selectCover(null);
+      coverControl('cover-message').textContent = 'Capa removida. Salve o livro para aplicar.';
+      coverControl('find-cover').focus();
+    });
+    document.addEventListener('error', (event) => {
+      const img = event.target;
+      if (!img.matches?.('img.catalog-cover')) return;
+      const option = img.closest('.cover-option');
+      if (option) {
+        option.remove();
+        if (!coverControl('cover-results').childElementCount) coverControl('cover-message').textContent = 'As capas não carregaram. Tente novamente.';
+      } else {
+        if (img.parentElement?.id === 'cover-preview') coverControl('cover-message').textContent = 'A prévia da capa está indisponível.';
+        img.remove();
+      }
+    }, true);
 
     // Alternar Tema (Meia-noite -> Claro -> Sépia)
     el.btnThemeToggle.addEventListener('click', () => {
@@ -1489,7 +1583,8 @@ const UIController = (() => {
         author: el.bookAuthor.value,
         totalPages,
         status: el.bookStatus.value,
-        color: el.bookColor.value
+        color: el.bookColor.value,
+        coverId: selectedCover
       });
 
       closeModal(el.modalBook);
