@@ -1098,7 +1098,13 @@ const UIController = (() => {
     const reward = Analytics.readingRewards(data.sessions, el.monthPickerInput.value);
     document.getElementById('xp-level').textContent = `Nível ${reward.level}`;
     document.getElementById('xp-total').textContent = reward.totalXP.toLocaleString('pt-BR');
-    document.getElementById('xp-progress').value = reward.levelProgress;
+    const filledBooks = 5 - reward.nextRewardPages;
+    document.getElementById('reward-books').innerHTML = Array.from({ length: 5 }, (_, index) =>
+      `<svg viewBox="0 0 32 26" focusable="false" fill="${index < filledBooks ? 'currentColor' : 'none'}"
+        stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+        <path d="M16 6Q10 1 2 3v18q8-2 14 3 6-5 14-3V3q-8-2-14 3Z"/><path d="M16 6v18"/>
+      </svg>`
+    ).join('');
     document.getElementById('xp-step').textContent = `${reward.levelProgress} de 100 XP para o nível ${reward.level + 1}`;
     document.getElementById('xp-next').textContent = `${reward.nextRewardPages === 1 ? 'Falta 1 página' : `Faltam ${reward.nextRewardPages} páginas`} para +10 XP.`;
     document.getElementById('xp-month').textContent = `${reward.monthlyXP} XP`;

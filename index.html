@@ -16,7 +16,7 @@
   <meta name="apple-mobile-web-app-title" content="Diário" />
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
 
-  <link rel="stylesheet" href="./style.css?v=15" />
+  <link rel="stylesheet" href="./style.css?v=16" />
 </head>
 <body>
   <!-- ==================== TELA DE AUTENTICAÇÃO (LOGIN / CADASTRO) ==================== -->
@@ -105,11 +105,19 @@
     <!-- ==================== ABA 1: DASHBOARD ==================== -->
     <section id="view-dashboard" class="tab-view is-active" aria-labelledby="header-view-title">
       <section class="card xp-card" aria-labelledby="xp-level">
-        <div class="xp-intro"><div><p>Experiência de leitura</p><h2 id="xp-level">Nível 1</h2></div>
-          <span class="xp-seal" aria-hidden="true">✦</span></div>
+        <h2 id="xp-level">Nível 1</h2>
         <p class="xp-balance"><strong id="xp-total"></strong> XP no total</p>
-        <progress id="xp-progress" max="100" value="0" aria-label="XP neste nível"></progress>
-        <p id="xp-step"></p><p id="xp-next"></p>
+        <div id="reward-books" aria-hidden="true"></div>
+        <p id="xp-next"></p>
+        <p id="xp-step"></p>
+      </section>
+      <!-- Lendo Agora -->
+      <section class="card reading-now-card">
+        <div class="card-header-row">
+          <h2 class="section-title">Lendo agora</h2>
+          <button type="button" class="link-btn" id="btn-go-books">Ver todos</button>
+        </div>
+        <div id="dashboard-reading-list" class="mini-book-list"></div>
       </section>
       <!-- Gráfico Mensal Interativo (SVG puro) -->
       <section class="card chart-card" aria-label="Gráfico de leitura mensal">
@@ -195,14 +203,6 @@
         </article>
       </div>
 
-      <!-- Lendo Agora -->
-      <section class="card reading-now-card">
-        <div class="card-header-row">
-          <h2 class="section-title">Lendo agora</h2>
-          <button type="button" class="link-btn" id="btn-go-books">Ver todos</button>
-        </div>
-        <div id="dashboard-reading-list" class="mini-book-list"></div>
-      </section>
     </section>
 
     <!-- ==================== ABA 2: LIVROS ==================== -->
@@ -419,6 +419,6 @@
   <!-- Notificação Toast -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./app.js?v=15" defer></script>
+  <script src="./app.js?v=16" defer></script>
 </body>
 </html>

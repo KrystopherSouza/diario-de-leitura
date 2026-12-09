@@ -1474,18 +1474,48 @@ input::placeholder { color: var(--text-tertiary); opacity: 1; }
 #shelf-current .book-notes { grid-column: 1/-1; grid-row: 4; }
 #shelf-current .card-actions { border: 0; }
 #shelf-current [data-action="quick-log"] { background: var(--sand); color: var(--on-sand); border-radius: 24px; padding-inline: 14px; }
-#view-dashboard .xp-card { background: #ebdec5; color: #24382e; padding: clamp(18px,4vw,30px); }
-.xp-intro h2 { font-size: 2rem; margin: 2px 0 0; }
-.xp-card p { margin: 0; }
-.xp-seal { display: grid; place-items: center; width: 52px; height: 52px; border: 1px solid #92896c; border-radius: 50%; outline: 1px dashed #92896c; outline-offset: -5px; color: #586c52; font-size: 1.5rem; }
-.xp-card .xp-balance { margin: 14px 0 8px; }
-#xp-total { font: 3.1rem/1 var(--font-serif); }
-#xp-progress { appearance: none; border: 0; border-radius: 12px; background: #c9bda7; overflow: hidden; }
-#xp-progress::-webkit-progress-bar { background: #c9bda7; }
-#xp-progress::-webkit-progress-value { background: #42674d; }
-#xp-progress::-moz-progress-bar { background: #42674d; }
-#xp-step, #xp-next { font-size: .86rem; }
-.xp-card #xp-next { border-top: 1px solid #bbaf98; margin-top: 14px; padding-top: 12px; }
+/* Clube de leitura usa as cores do tema selecionado. */
+.app-header:has(+ .app-main #view-dashboard.is-active) .header-title,
+#view-dashboard .section-title, #view-dashboard .book-title {
+  font-family: var(--font-sans);
+  font-weight: 800;
+  letter-spacing: -.045em;
+}
+.app-header:has(+ .app-main #view-dashboard.is-active) .header-title { font-size: clamp(2.5rem, 9vw, 3.6rem); }
+#view-dashboard .xp-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--bg-grouped);
+  color: var(--text-primary);
+  padding: 10px 16px 16px;
+}
+.xp-card::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  right: -78px;
+  top: -100px;
+  width: 178px;
+  height: 178px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+}
+#xp-level { display: inline-block; background: var(--sand); color: var(--on-sand); border-radius: 24px; padding: 5px 18px; margin: 0; font-size: 1.5rem; }
+.xp-card .xp-balance { margin: 7px 0 17px; font-size: 1.13rem; }
+#reward-books { display: flex; gap: 8px; color: var(--accent); }
+#reward-books svg { width: clamp(28px, 8vw, 40px); }
+.xp-card #xp-next { margin: 9px 0 0; font-weight: 650; }
+#xp-step { margin: 5px 0 0; color: var(--text-secondary); font-size: .82rem; }
+#view-dashboard .section-title { font-size: 1.5rem; }
+#dashboard-reading-list .book-card { display: grid; grid-template-columns: clamp(75px, 24vw, 112px) minmax(0, 1fr); gap: 8px 16px; align-items: center; }
+#dashboard-reading-list .book-main-row, #dashboard-reading-list .book-top { display: contents; }
+#dashboard-reading-list .book-cover-mini { grid-row: 1 / span 2; width: 100%; height: auto; aspect-ratio: 2/3; font-size: 2.5rem; }
+#dashboard-reading-list .book-title { font-size: 1.4rem; }
+#dashboard-reading-list .status-pill { display: none; }
+#dashboard-reading-list .card-actions { grid-column: 1 / -1; display: block; border: 0; padding: 4px 0 0; }
+#dashboard-reading-list [data-action="quick-log"] { width: 100%; border-radius: 30px; background: var(--sand); color: var(--on-sand); font-weight: 750; }
+#dashboard-reading-list .book-card + .book-card { border-top: 1px solid var(--separator); padding-top: 16px; }
 .month-totals { display: flex; gap: 30px; margin: 12px 0; }
 .month-totals strong { display: block; font: 1.8rem var(--font-serif); }
 .month-totals span { color: var(--text-secondary); font-size: .82rem; }
@@ -1501,7 +1531,7 @@ input::placeholder { color: var(--text-tertiary); opacity: 1; }
 }
 @media (min-width: 900px) {
   #view-dashboard .xp-card { grid-column: auto; }
-  #view-dashboard .reading-now-card { grid-column: 1/-1; }
+  #view-dashboard .reading-now-card { grid-column: auto; }
 }
 .goal-linear { width: 48%; text-align: right; font-size: .85rem; }
 .goal-linear progress { display: block; width: 100%; height: 8px; margin-top: 8px; accent-color: var(--accent); }
