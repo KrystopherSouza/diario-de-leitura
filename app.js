@@ -309,6 +309,7 @@ const StorageService = (() => {
           ...data.sessions[index],
           bookId: sessionInput.bookId,
           date: sessionInput.date,
+          mode: sessionInput.mode === 'position' ? 'position' : 'count',
           note: (sessionInput.note ?? data.sessions[index].note ?? '').trim(),
           pages: Number(sessionInput.pages)
         };
@@ -318,6 +319,7 @@ const StorageService = (() => {
         id: createId('ses'),
         bookId: sessionInput.bookId,
         date: sessionInput.date,
+        mode: sessionInput.mode === 'position' ? 'position' : 'count',
         note: (sessionInput.note || '').trim(),
         pages: Number(sessionInput.pages),
         createdAt: new Date().toISOString()
@@ -1010,16 +1012,20 @@ const UIController = (() => {
   }
 
   /** Abre modal para registrar ou editar sessão de leitura */
+  function pagesBeforeSession(data) {
+    const editIndex = data.sessions.findIndex((item) => item.id === el.sessionId.value);
+    return data.sessions.reduce((sum, item, index) => {
+      const earlier = item.date < el.sessionDate.value ||
+        (item.date === el.sessionDate.value && (editIndex < 0 || index < editIndex));
+      return earlier && index !== editIndex && item.bookId === el.sessionBook.value ? sum + Number(item.pages) : sum;
+    }, 0);
+  }
+
   function refreshSessionPages() {
     const positionMode = el.sessionMode.value === 'position';
     const data = StorageService.load();
     const book = data.books.find((item) => item.id === el.sessionBook.value);
-    const editIndex = data.sessions.findIndex((item) => item.id === el.sessionId.value);
-    const previous = data.sessions.reduce((sum, item, index) => {
-      const earlier = item.date < el.sessionDate.value ||
-        (item.date === el.sessionDate.value && (editIndex < 0 || index < editIndex));
-      return earlier && index !== editIndex && item.bookId === book?.id ? sum + Number(item.pages) : sum;
-    }, 0);
+    const previous = pagesBeforeSession(data);
     el.sessionPagesLabel.textContent = positionMode ? 'Página em que parei' : 'Páginas lidas';
     el.sessionPages.min = positionMode ? previous + 1 : 1;
     el.sessionPages.max = positionMode ? book?.totalPages || 20000 : 20000;
@@ -1074,7 +1080,11 @@ const UIController = (() => {
       el.sessionPages.value = '';
     }
 
-    el.sessionMode.value = 'count';
+    el.sessionMode.value = session?.mode === 'position' ? 'position' : 'count';
+    if (el.sessionMode.value === 'position') {
+      el.sessionPages.value = pagesBeforeSession(data) + Number(session.pages);
+    }
+    document.getElementById('session-history').hidden = Boolean(session) || !data.sessions.length;
     el.sessionNote.value = session?.note || '';
     refreshSessionPages();
     openModal(el.modalSession);
@@ -1485,6 +1495,11 @@ const UIController = (() => {
 
     // Botões principais de ação
     el.btnQuickLog.addEventListener('click', () => openSessionModal());
+    document.getElementById('dashboard-history').addEventListener('click', () => switchTab('history'));
+    document.getElementById('session-history').addEventListener('click', () => {
+      closeModal(el.modalSession);
+      switchTab('history');
+    });
     el.btnAddBook.addEventListener('click', () => openBookModal());
     coverControl('find-cover').addEventListener('click', searchCovers);
     coverControl('web-cover').addEventListener('click', () => {
@@ -1718,6 +1733,7 @@ const UIController = (() => {
         id: el.sessionId.value || null,
         bookId: el.sessionBook.value,
         date: el.sessionDate.value,
+        mode: el.sessionMode.value,
         note: el.sessionNote.value,
         pages
       });

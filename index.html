@@ -118,6 +118,7 @@
           <button type="button" class="link-btn" id="btn-go-books">Ver todos</button>
         </div>
         <div id="dashboard-reading-list" class="mini-book-list"></div>
+        <button type="button" class="link-btn" id="dashboard-history">Editar ou excluir uma leitura</button>
       </section>
       <!-- Gráfico Mensal Interativo (SVG puro) -->
       <section class="card chart-card" aria-label="Gráfico de leitura mensal">
@@ -298,6 +299,7 @@
 
       <form id="form-session" class="sheet-form">
         <input type="hidden" id="session-id" />
+        <button type="button" class="link-btn" id="session-history" hidden>Corrigir uma leitura anterior</button>
 
         <div class="form-group">
           <label for="session-book">Livro</label>
@@ -419,6 +421,6 @@
   <!-- Notificação Toast -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./app.js?v=16" defer></script>
+  <script src="./app.js?v=17" defer></script>
 </body>
 </html>
