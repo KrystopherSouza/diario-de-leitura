@@ -4,7 +4,7 @@
  * Garante funcionamento 100% offline após o primeiro carregamento.
  */
 
-const CACHE_NAME = 'diario-leitura-v18';
+const CACHE_NAME = 'diario-leitura-v19';
 
 // Arquivos essenciais que compõem a casca (App Shell) do aplicativo
 const APP_SHELL_ASSETS = [

@@ -670,12 +670,12 @@ select {
   background: rgba(255, 250, 246, 0.25);
 }
 
-.book-cover--indigo, [data-color="indigo"] { --swatch: linear-gradient(135deg, #364B4C, #122324); }
-.book-cover--emerald, [data-color="emerald"] { --swatch: linear-gradient(135deg, #536856, #2F3A32); }
-.book-cover--amber, [data-color="amber"] { --swatch: linear-gradient(135deg, #9C5B30, #804012); }
-.book-cover--rose, [data-color="rose"] { --swatch: linear-gradient(135deg, #DB9F75, #945E3C); }
-.book-cover--teal, [data-color="teal"] { --swatch: linear-gradient(135deg, #747661, #545748); }
-.book-cover--graphite, [data-color="graphite"] { --swatch: linear-gradient(135deg, #60422E, #3E2411); }
+.book-cover--indigo { --swatch: linear-gradient(135deg, #364B4C, #122324); }
+.book-cover--emerald { --swatch: linear-gradient(135deg, #536856, #2F3A32); }
+.book-cover--amber { --swatch: linear-gradient(135deg, #9C5B30, #804012); }
+.book-cover--rose { --swatch: linear-gradient(135deg, #DB9F75, #945E3C); }
+.book-cover--teal { --swatch: linear-gradient(135deg, #747661, #545748); }
+.book-cover--graphite { --swatch: linear-gradient(135deg, #60422E, #3E2411); }
 
 .book-title {
   margin: 0;
@@ -758,27 +758,6 @@ select {
 
 .text-action-btn--danger {
   color: var(--red);
-}
-
-.color-picker-row {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.color-swatch {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  border: 2.5px solid transparent;
-  background: var(--swatch);
-  cursor: pointer;
-  transition: transform 0.12s ease, border-color 0.12s ease;
-}
-
-.color-swatch.is-selected {
-  border-color: var(--text-primary);
-  transform: scale(1.1);
 }
 
 /* ==========================================================================

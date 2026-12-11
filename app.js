@@ -169,7 +169,6 @@ const StorageService = (() => {
     return user ? `reading_journal_data_${user.id}` : 'reading_journal_v1';
   }
 
-  const BOOK_COLORS = ['indigo', 'emerald', 'amber', 'rose', 'teal', 'graphite'];
 
   const DEFAULT_DATA = {
     version: 1,
@@ -235,9 +234,6 @@ const StorageService = (() => {
   /** Cria ou atualiza um livro */
   function upsertBook(bookInput) {
     const data = load();
-    const chosenColor = BOOK_COLORS.includes(bookInput.color)
-      ? bookInput.color
-      : BOOK_COLORS[data.books.length % BOOK_COLORS.length];
 
     if (bookInput.id) {
       const index = data.books.findIndex((b) => b.id === bookInput.id);
@@ -250,8 +246,7 @@ const StorageService = (() => {
           status: bookInput.status,
           coverId: bookInput.coverId,
           coverPhoto: bookInput.coverPhoto,
-          autoCompleted: bookInput.status === 'completed' && data.books[index].autoCompleted === true,
-          color: chosenColor
+          autoCompleted: bookInput.status === 'completed' && data.books[index].autoCompleted === true
         };
       }
     } else {
@@ -263,7 +258,6 @@ const StorageService = (() => {
         status: bookInput.status,
         coverId: bookInput.coverId,
         coverPhoto: bookInput.coverPhoto,
-        color: chosenColor,
         createdAt: new Date().toISOString()
       });
     }
@@ -789,8 +783,6 @@ const UIController = (() => {
     el.bookAuthor = document.getElementById('book-author');
     el.bookPages = document.getElementById('book-pages');
     el.bookStatus = document.getElementById('book-status');
-    el.bookColor = document.getElementById('book-color');
-    el.colorSwatches = document.querySelectorAll('#book-color-picker .color-swatch');
 
     el.celebrationLayer = document.getElementById('celebration-layer');
     el.toast = document.getElementById('toast');
@@ -833,13 +825,6 @@ const UIController = (() => {
     setTimeout(() => {
       el.celebrationLayer.innerHTML = '';
     }, 2200);
-  }
-
-  function selectBookColor(color) {
-    el.bookColor.value = color;
-    el.colorSwatches.forEach((btn) => {
-      btn.classList.toggle('is-selected', btn.dataset.color === color);
-    });
   }
 
   let toastTimer = null;
@@ -1000,13 +985,11 @@ const UIController = (() => {
       el.bookAuthor.value = book.author;
       el.bookPages.value = book.totalPages;
       el.bookStatus.value = book.status;
-      selectBookColor(book.color || 'indigo');
     } else {
       el.modalBookTitle.textContent = 'Novo Livro';
       el.formBook.reset();
       el.bookId.value = '';
       el.bookStatus.value = 'reading';
-      selectBookColor('indigo');
     }
     openModal(el.modalBook);
   }
@@ -1585,11 +1568,6 @@ const UIController = (() => {
       showToast('Meta mensal atualizada!');
     });
 
-    // Seletor de cor da capa do livro
-    el.colorSwatches.forEach((btn) => {
-      btn.addEventListener('click', () => selectBookColor(btn.dataset.color));
-    });
-
     // Seletor de mês/ano
     el.btnPrevMonth.addEventListener('click', () => changeMonth(-1));
     el.btnNextMonth.addEventListener('click', () => changeMonth(1));
@@ -1697,7 +1675,6 @@ const UIController = (() => {
           author: el.bookAuthor.value,
           totalPages,
           status: el.bookStatus.value,
-          color: el.bookColor.value,
           coverId: Number.isSafeInteger(selectedCover) ? selectedCover : null,
           coverPhoto: typeof selectedCover === 'string' ? selectedCover : undefined
         });
