@@ -716,7 +716,7 @@ const UIController = (() => {
     el.headerViewTitle = document.getElementById('header-view-title');
     el.btnThemeToggle = document.getElementById('btn-theme-toggle');
     el.themeToggleIcon = document.getElementById('theme-toggle-icon');
-    el.btnQuickLog = document.getElementById('btn-quick-log');
+    el.btnQuickAddBook = document.getElementById('btn-quick-add-book');
 
     el.tabViews = document.querySelectorAll('.tab-view');
     el.tabItems = document.querySelectorAll('.dock-item[data-tab]');
@@ -1494,7 +1494,7 @@ const UIController = (() => {
     el.btnGoBooks.addEventListener('click', () => switchTab('books'));
 
     // Botões principais de ação
-    el.btnQuickLog.addEventListener('click', () => openSessionModal());
+    el.btnQuickAddBook.addEventListener('click', () => openBookModal());
     document.getElementById('dashboard-history').addEventListener('click', () => switchTab('history'));
     document.getElementById('session-history').addEventListener('click', () => {
       closeModal(el.modalSession);
